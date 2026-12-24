@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#121214">
+  <title>Odak — Minimalist RSVP Hızlı Okuyucu</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+
+  <!-- PDF.js CDN for client-side PDF text extraction -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- JSZip CDN for 100% client-side EPUB & Word (.docx) extraction -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body class="theme-slate min-h-screen flex flex-col items-center justify-start overflow-x-hidden antialiased">
+
+  <!-- Warm Eye Comfort Filter Overlay -->
+  <div id="warm-tint-overlay"></div>
+
+  <!-- Mobile Wrapper Frame -->
+  <div class="w-full max-w-md min-h-screen flex flex-col relative overflow-hidden border-x border-neutral-900/60">
+
+    <!-- Toast Notification Banner -->
+    <div id="app-toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 w-auto max-w-[calc(100%-2rem)] px-4 py-2.5 rounded-xl bg-neutral-900/95 border border-neutral-700 text-xs text-white shadow-2xl flex items-center gap-2 pointer-events-none transition-opacity">
+      <span id="toast-icon">ℹ️</span>
+      <span id="toast-msg" class="flex-1 text-[11px] font-medium leading-snug">Bildirim</span>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- VIEW 1: KİTAPLIK (LIBRARY)                 -->
+    <!-- ========================================== -->
+    <div id="view-library" class="view-container flex-1 flex flex-col p-6 pb-24 overflow-y-auto custom-scroll">
+      <header class="pt-4 pb-3 flex items-baseline justify-between">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight text-[var(--text-main)]">Kitaplık</h1>
+          <p class="text-xs text-[var(--text-muted)] mt-0.5">Kayıtlı kitaplarınız ve ilerlemeniz</p>
+        </div>
+        <button id="btn-quick-sample" class="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition">
+          + Örnek Kitap
+        </button>
+      </header>
+
+      <!-- Daily Stats & Time Saved Widget -->
+      <div id="stats-banner" class="mb-5 p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-between">
+        <div class="space-y-0.5">
+          <div class="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
+            <svg class="w-3.5 h-3.5 text-amber-500" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clip-rule="evenodd"></path></svg>
+            <span>BUGÜN OKUNAN</span>
+          </div>
+          <div class="text-base font-bold text-[var(--text-main)]">
+            <span id="stats-daily-words" class="font-mono">0</span> <span class="text-xs font-normal text-[var(--text-muted)]">kelime</span>
+          </div>
+          <p id="stats-time-saved" class="text-[11px] text-emerald-400 font-medium">
+            Geleneksel okumaya kıyasla zaman tasarrufu
+          </p>
+        </div>
+        <div class="shrink-0 min-w-[4.5rem] px-2.5 h-10 rounded-xl bg-neutral-800/40 border border-neutral-700/30 flex items-center justify-center text-xs font-mono font-bold text-[var(--text-main)] whitespace-nowrap">
+          <span id="stats-speed-badge">450</span>
+          <span class="text-[8px] block font-normal text-neutral-400 ml-0.5">WPM</span>
+        </div>
+      </div>
+
+      <!-- Quick Resume Card -->
+      <div id="quick-resume-card" class="hidden mb-5 p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)]">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[10px] font-semibold tracking-wider uppercase text-[var(--text-muted)] flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            <span id="quick-resume-label">Kaldığın Yerden Devam Et</span>
+          </span>
+          <span id="quick-resume-percent" class="text-[11px] font-mono font-medium text-[var(--text-muted)]">%0</span>
+        </div>
+        <h3 id="quick-resume-title" class="text-sm font-semibold text-[var(--text-main)] truncate mb-3">...</h3>
+        <button id="btn-quick-resume" class="w-full py-2.5 rounded-xl bg-[var(--text-main)] text-[var(--bg-color)] font-semibold text-xs tracking-wide hover:opacity-90 active:scale-[0.99] transition flex items-center justify-center gap-1.5">
+          <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg>
+          <span id="quick-resume-btn-text">Cümle Başından Devam Et (3 sn)</span>
+        </button>
+      </div>
+
+      <!-- Book List -->
+      <div class="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-2">Kitaplar ve Metinler</div>
+      <div id="library-list" class="space-y-3">
+        <!-- Rendered by JavaScript -->
+      </div>
+
+      <!-- Empty State -->
+      <div id="library-empty" class="hidden flex-1 flex flex-col items-center justify-center py-16 text-center">
+        <div class="w-12 h-12 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-center mb-4 text-[var(--text-muted)]">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+        </div>
+        <h3 class="text-sm font-semibold text-[var(--text-main)]">Kitaplığınız Boş</h3>
+        <p class="text-xs text-[var(--text-muted)] max-w-xs mt-1">PDF veya metin ekleyerek hızlı okumaya başlayabilirsiniz.</p>
+        <button id="btn-empty-add" class="mt-4 px-4 py-2 rounded-xl bg-[var(--card-bg)] border border-[var(--card-border)] text-xs font-medium hover:border-[var(--text-muted)] transition">
+          Yeni Metin Ekle
+        </button>
+      </div>
+    </div>
+
+
+    <!-- ========================================== -->
+    <!-- VIEW 2: EKLE (ADD TEXT / PDF / TXT)        -->
+    <!-- ========================================== -->
+    <div id="view-add" class="view-container hidden flex-1 flex flex-col p-6 pb-24 overflow-y-auto custom-scroll">
+      <header class="pt-4 pb-4">
+        <div class="flex items-center justify-between">
+          <h1 class="text-2xl font-bold tracking-tight text-[var(--text-main)]">Metin Ekle</h1>
+          <span class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[9px] font-semibold flex items-center gap-1">
+            <svg class="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 1.944A11.954 11.954 0 012.166 5C2.056 5.649 2 6.319 2 7c0 5.225 3.34 9.67 8 11.317C14.66 16.67 18 12.225 18 7c0-.682-.057-1.35-.166-2.001A11.954 11.954 0 0110 1.944zM11 14a1 1 0 11-2 0 1 1 0 012 0zm0-7a1 1 0 10-2 0v3a1 1 0 102 0V7z" clip-rule="evenodd"></path></svg>
+            %100 Yerel Bellek
+          </span>
+        </div>
+        <p class="text-xs text-[var(--text-muted)] mt-0.5">Künye, dipnot, fotoğraf altı ve içindekiler otomatik ayıklanır</p>
+      </header>
+
+      <!-- Upload Drop Area (PDF, EPUB, DOCX, TXT) -->
+      <div id="drop-zone" class="mb-4 p-4 rounded-2xl border border-dashed border-[var(--card-border)] hover:border-[var(--text-muted)] bg-[var(--card-bg)]/50 transition flex flex-col items-center justify-center text-center">
+        <div class="flex flex-wrap justify-center gap-2 mb-2">
+          <label class="cursor-pointer px-3 py-1.5 rounded-lg bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-[var(--text-muted)] text-xs font-medium text-[var(--text-main)] transition flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+            <span>PDF</span>
+            <input type="file" id="input-pdf-file" accept=".pdf,application/pdf" class="hidden">
+          </label>
+          <label class="cursor-pointer px-3 py-1.5 rounded-lg bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-[var(--text-muted)] text-xs font-medium text-[var(--text-main)] transition flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+            <span>EPUB</span>
+            <input type="file" id="input-epub-file" accept=".epub,application/epub+zip" class="hidden">
+          </label>
+          <label class="cursor-pointer px-3 py-1.5 rounded-lg bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-[var(--text-muted)] text-xs font-medium text-[var(--text-main)] transition flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+            <span>DOCX</span>
+            <input type="file" id="input-docx-file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden">
+          </label>
+          <label class="cursor-pointer px-3 py-1.5 rounded-lg bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-[var(--text-muted)] text-xs font-medium text-[var(--text-main)] transition flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"></path></svg>
+            <span>TXT</span>
+            <input type="file" id="input-txt-file" accept=".txt,text/plain" class="hidden">
+          </label>
+        </div>
+        <span class="text-[10px] text-[var(--text-muted)]">PDF, EPUB, Word (.docx) veya TXT · Künye, dipnot ve görsel açıklamaları otomatik temizlenir</span>
+      </div>
+
+      <!-- File Parsing Progress -->
+      <div id="add-loading" class="hidden mb-4 p-3 rounded-xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center gap-3">
+        <svg class="animate-spin w-4 h-4 text-[var(--text-main)]" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+        <span id="add-loading-text" class="text-xs text-[var(--text-muted)]">Dosya ayrıştırılıyor...</span>
+      </div>
+
+      <!-- Sensitive / Ephemeral Legal Mode Toggle -->
+      <div class="mb-3.5 p-3 rounded-xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-between">
+        <div class="pr-2">
+          <div class="text-xs font-medium text-[var(--text-main)] flex items-center gap-1">
+            <span>🔒 Gizli Belge Modu</span>
+            <span class="text-[9px] text-amber-400 font-mono">(RAM'de Oku)</span>
+          </div>
+          <div class="text-[10px] text-[var(--text-muted)] mt-0.5">
+            Metin tarayıcı hafızasına ASLA kaydedilmez; sekme kapandığında silinir.
+          </div>
+        </div>
+        <label class="relative inline-flex items-center cursor-pointer shrink-0">
+          <input type="checkbox" id="input-is-ephemeral" class="sr-only peer">
+          <div class="w-9 h-5 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+        </label>
+      </div>
+
+      <!-- Inputs -->
+      <div class="space-y-3 flex-1 flex flex-col">
+        <div>
+          <input type="text" id="input-title" placeholder="Başlık (isteğe bağlı)" class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-bg)] border border-[var(--card-border)] text-sm text-[var(--text-main)] focus:outline-none focus:border-[var(--text-muted)] transition placeholder:text-neutral-600">
+        </div>
+
+        <!-- Uploaded File Summary Card (Shown instead of textarea when PDF/EPUB/DOCX/TXT is uploaded) -->
+        <div id="uploaded-file-summary" class="hidden p-4 rounded-2xl bg-[var(--card-bg)] border border-emerald-500/40 flex items-center justify-between">
+          <div class="flex items-center gap-3 min-w-0 pr-2">
+            <div id="uploaded-file-badge" class="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-xs font-mono font-bold text-emerald-400 shrink-0">
+              PDF
+            </div>
+            <div class="min-w-0">
+              <div id="uploaded-file-name" class="text-xs font-semibold text-[var(--text-main)] truncate">Dosya Hazır</div>
+              <div id="uploaded-file-meta" class="text-[11px] text-[var(--text-muted)] mt-0.5">0 kelime</div>
+            </div>
+          </div>
+          <button type="button" id="btn-clear-uploaded-file" class="px-2.5 py-1.5 rounded-xl border border-[var(--card-border)] text-[11px] text-[var(--text-muted)] hover:text-red-400 transition shrink-0">
+            Kaldır
+          </button>
+        </div>
+
+        <!-- Manual Text Input Area (Automatically hidden when a file is uploaded) -->
+        <div id="manual-text-wrapper" class="flex-1 flex flex-col">
+          <div class="flex justify-between items-center mb-1">
+            <span class="text-[11px] text-[var(--text-muted)]">Metin (Doğrudan Yapıştır)</span>
+            <span id="word-count-preview" class="text-[11px] text-[var(--text-muted)] font-mono">0 kelime</span>
+          </div>
+          <textarea id="input-content" rows="8" placeholder="Metninizi buraya yapıştırın veya yukarıdan PDF / TXT dosyası yükleyin..." class="w-full flex-1 px-3.5 py-2.5 rounded-xl bg-[var(--card-bg)] border border-[var(--card-border)] text-sm text-[var(--text-main)] focus:outline-none focus:border-[var(--text-muted)] transition resize-none leading-relaxed placeholder:text-neutral-600"></textarea>
+        </div>
+
+        <button id="btn-save-and-read" class="w-full py-3 rounded-xl bg-[var(--text-main)] text-[var(--bg-color)] font-semibold text-xs tracking-wide hover:opacity-90 active:scale-[0.99] transition">
+          Kaydet ve Oku
+        </button>
+      </div>
+    </div>
+
+
+    <!-- ========================================== -->
+    <!-- VIEW 3: ALINTILAR / YER İMLERİ (BOOKMARKS) -->
+    <!-- ========================================== -->
+    <div id="view-bookmarks" class="view-container hidden flex-1 flex flex-col p-6 pb-24 overflow-y-auto custom-scroll">
+      <header class="pt-4 pb-5">
+        <h1 class="text-2xl font-bold tracking-tight text-[var(--text-main)]">Kaydedilen Cümleler</h1>
+        <p class="text-xs text-[var(--text-muted)] mt-0.5">Okurken yer imine eklediğiniz önemli cümleler ve sayfaları</p>
+      </header>
+
+      <div id="bookmarks-list" class="space-y-3">
+        <!-- Rendered by JS -->
+      </div>
+
+      <div id="bookmarks-empty" class="hidden flex-1 flex flex-col items-center justify-center py-16 text-center">
+        <div class="w-12 h-12 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-center mb-3 text-[var(--text-muted)]">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"></path></svg>
+        </div>
+        <h3 class="text-sm font-semibold text-[var(--text-main)]">Henüz Kayıtlı Cümle Yok</h3>
+        <p class="text-xs text-[var(--text-muted)] max-w-xs mt-1">Okuma ekranında üstteki yer imi (🔖) ikonuna dokunarak o anki cümleyi sayfa numarasıyla buraya kaydedebilirsiniz.</p>
+      </div>
+    </div>
+
+
+    <!-- ========================================== -->
+    <!-- VIEW 4: AYARLAR (SETTINGS)                 -->
+    <!-- ========================================== -->
+    <div id="view-settings" class="view-container hidden flex-1 flex flex-col p-6 pb-24 overflow-y-auto custom-scroll">
+      <header class="pt-4 pb-6">
+        <h1 class="text-2xl font-bold tracking-tight text-[var(--text-main)]">Ayarlar</h1>
+        <p class="text-xs text-[var(--text-muted)] mt-0.5">Görünüm, odak rengi, hız kalibrasyonu ve okuma tercihleri</p>
+      </header>
+
+      <div class="space-y-4">
+        <!-- Default Speed + 1-Minute Calibration Trigger -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-2.5">
+          <div class="flex justify-between items-center">
+            <span class="text-xs font-medium text-[var(--text-main)]">Okuma Hızı</span>
+            <span id="settings-wpm-label" class="text-xs font-mono font-semibold text-[var(--text-main)]">450 WPM</span>
+          </div>
+          <input type="range" id="settings-wpm-slider" min="100" max="1000" step="25" value="450" class="w-full">
+          <button type="button" id="btn-open-calibration" class="w-full py-2 rounded-xl border border-[var(--card-border)] hover:border-[var(--orp-color)] text-[11px] font-semibold text-[var(--text-main)] transition flex items-center justify-center gap-1.5">
+            <span>⚡ 1 Dakikalık Hız Kalibrasyon Testi</span>
+          </button>
+        </div>
+
+        <!-- Color Theme -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-[var(--text-main)]">Renk Teması</span>
+            <span class="text-[10px] text-[var(--text-muted)]">Tüm uygulama ve okuma ekranı</span>
+          </div>
+          <div class="grid grid-cols-4 sm:grid-cols-7 gap-2 pt-1">
+            <button class="theme-choice-btn flex flex-col items-center p-2 rounded-xl border border-[var(--card-border)] bg-[#121214] text-white hover:border-[var(--text-muted)] transition" data-theme="slate">
+              <span class="text-xs font-serif font-bold">Aa</span>
+              <span class="text-[9px] mt-1 text-slate-300">Obsidyen</span>
+            </button>
+            <button class="theme-choice-btn flex flex-col items-center p-2 rounded-xl border border-[var(--card-border)] bg-[#0b1324] text-[#e8f0fe] hover:border-[var(--text-muted)] transition" data-theme="navy">
+              <span class="text-xs font-serif font-bold">Aa</span>
+              <span class="text-[9px] mt-1 text-[#8ba3c7]">Lacivert</span>
+            </button>
+            <button class="theme-choice-btn flex flex-col items-center p-2 rounded-xl border border-[var(--card-border)] bg-[#151d18] text-[#ecf3ed] hover:border-[var(--text-muted)] transition" data-theme="sage">
+              <span class="text-xs font-serif font-bold">Aa</span>
+              <span class="text-[9px] mt-1 text-[#839789]">Zümrüt</span>
+            </button>
+            <button class="theme-choice-btn flex flex-col items-center p-2 rounded-xl border border-[var(--card-border)] bg-[#1a1412] text-[#f5ebe6] hover:border-[var(--text-muted)] transition" data-theme="espresso">
+              <span class="text-xs font-serif font-bold">Aa</span>
+              <span class="text-[9px] mt-1 text-[#a8948a]">Espresso</span>
+            </button>
+            <button class="theme-choice-btn flex flex-col items-center p-2 rounded-xl border border-[var(--card-border)] bg-black text-white hover:border-[var(--text-muted)] transition" data-theme="oled">
+              <span class="text-xs font-serif font-bold">Aa</span>
+              <span class="text-[9px] mt-1 text-neutral-400">OLED</span>
+            </button>
+            <button class="theme-choice-btn flex flex-col items-center p-2 rounded-xl border border-[var(--card-border)] bg-[#f7f1e5] text-[#33261d] hover:border-[var(--text-muted)] transition" data-theme="sepia">
+              <span class="text-xs font-serif font-bold">Aa</span>
+              <span class="text-[9px] mt-1 text-[#826e5e]">Sepya</span>
+            </button>
+            <button class="theme-choice-btn flex flex-col items-center p-2 rounded-xl border border-[var(--card-border)] bg-white text-black hover:border-[var(--text-muted)] transition" data-theme="light">
+              <span class="text-xs font-serif font-bold">Aa</span>
+              <span class="text-[9px] mt-1 text-neutral-500">Aydınlık</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ORP Color Picker (Synced with In-Reader Sheet) -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-[var(--text-main)]">Odak Harfi Rengi</span>
+            <span class="text-[10px] text-[var(--text-muted)]">Seçili tema uyumu</span>
+          </div>
+          <div class="flex items-center gap-3 pt-1">
+            <div class="relative">
+              <button class="orp-color-btn w-8 h-8 rounded-full bg-[#e05e43] shadow transition hover:scale-110 flex items-center justify-center" data-color="#e05e43" title="Kiremit Kırmızı"></button>
+              <span data-star-color="#e05e43" class="rec-star-badge hidden absolute -top-1.5 -right-1.5 w-4 h-4 bg-amber-400 text-black text-[9px] font-black rounded-full flex items-center justify-center shadow pointer-events-none">★</span>
+            </div>
+            <div class="relative">
+              <button class="orp-color-btn w-8 h-8 rounded-full bg-[#f59e0b] shadow transition hover:scale-110 flex items-center justify-center" data-color="#f59e0b" title="Kehribar Altın"></button>
+              <span data-star-color="#f59e0b" class="rec-star-badge hidden absolute -top-1.5 -right-1.5 w-4 h-4 bg-amber-400 text-black text-[9px] font-black rounded-full flex items-center justify-center shadow pointer-events-none">★</span>
+            </div>
+            <div class="relative">
+              <button class="orp-color-btn w-8 h-8 rounded-full bg-[#10b981] shadow transition hover:scale-110 flex items-center justify-center" data-color="#10b981" title="Zümrüt Yeşili"></button>
+              <span data-star-color="#10b981" class="rec-star-badge hidden absolute -top-1.5 -right-1.5 w-4 h-4 bg-amber-400 text-black text-[9px] font-black rounded-full flex items-center justify-center shadow pointer-events-none">★</span>
+            </div>
+            <div class="relative">
+              <button class="orp-color-btn w-8 h-8 rounded-full bg-[#06b6d4] shadow transition hover:scale-110 flex items-center justify-center" data-color="#06b6d4" title="Gök Mavisi"></button>
+              <span data-star-color="#06b6d4" class="rec-star-badge hidden absolute -top-1.5 -right-1.5 w-4 h-4 bg-amber-400 text-black text-[9px] font-black rounded-full flex items-center justify-center shadow pointer-events-none">★</span>
+            </div>
+            <div class="relative">
+              <button class="orp-color-btn w-8 h-8 rounded-full bg-[#a855f7] shadow transition hover:scale-110 flex items-center justify-center" data-color="#a855f7" title="Lila / Mor"></button>
+              <span data-star-color="#a855f7" class="rec-star-badge hidden absolute -top-1.5 -right-1.5 w-4 h-4 bg-amber-400 text-black text-[9px] font-black rounded-full flex items-center justify-center shadow pointer-events-none">★</span>
+            </div>
+            <div class="relative">
+              <button class="orp-color-btn px-2.5 h-8 rounded-full bg-[var(--card-border)] text-[var(--text-main)] text-[10px] font-medium transition hover:scale-105" data-color="monochrome" title="Vurgu Yok">
+                Kapalı
+              </button>
+            </div>
+          </div>
+          <div class="text-[11px] text-[var(--text-muted)] flex items-center gap-1.5">
+            <span class="text-amber-400 text-xs font-bold leading-none">★</span>
+            <span class="orp-rec-desc-text">Seçili arka plan rengine tavsiye edilen odak rengi: <strong class="text-[var(--text-main)]">Kehribar</strong></span>
+          </div>
+        </div>
+
+        <!-- Font Family Picker (Synced with In-Reader Sheet) -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-2.5">
+          <div class="text-xs font-medium text-[var(--text-main)]">Yazı Tipi</div>
+          <div class="grid grid-cols-4 gap-2">
+            <button class="font-choice-btn py-2 rounded-xl border border-[var(--card-border)] text-xs font-medium font-sans-mode transition" data-font="sans">
+              <span>Sans</span>
+            </button>
+            <button class="font-choice-btn py-2 rounded-xl border border-[var(--card-border)] text-xs font-medium font-lexend-mode transition" data-font="lexend">
+              <span>Lexend</span>
+            </button>
+            <button class="font-choice-btn py-2 rounded-xl border border-[var(--card-border)] text-xs font-medium font-serif-mode transition" data-font="serif">
+              <span>Serif</span>
+            </button>
+            <button class="font-choice-btn py-2 rounded-xl border border-[var(--card-border)] text-xs font-medium font-mono-mode transition" data-font="mono">
+              <span>Mono</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Kademeli Hızlanma -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-between">
+          <div class="pr-2">
+            <div class="text-xs font-medium text-[var(--text-main)]">Kademeli Hızlanma (Isınma Modu)</div>
+            <div class="text-[11px] text-[var(--text-muted)] mt-0.5">Okumaya başlarken hedef hızın %70'iyle başlayıp kademeli olarak tam hıza çıkar</div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input type="checkbox" id="setting-ramp-up" checked class="sr-only peer">
+            <div class="w-10 h-5 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[var(--orp-color)]"></div>
+          </label>
+        </div>
+
+        <!-- Duraklatıldığında Cümle Bağlamı -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-between">
+          <div class="pr-2">
+            <div class="text-xs font-medium text-[var(--text-main)]">Duraklatıldığında Cümle Bağlamı</div>
+            <div class="text-[11px] text-[var(--text-muted)] mt-0.5">Okuma durdurulduğunda kelimenin altında o anki cümlenin tamamını soluk olarak gösterir</div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input type="checkbox" id="setting-paused-context" checked class="sr-only peer">
+            <div class="w-10 h-5 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[var(--orp-color)]"></div>
+          </label>
+        </div>
+
+        <!-- Göz Dinlendirme Molası -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-between">
+          <div class="pr-2">
+            <div class="text-xs font-medium text-[var(--text-main)]">Göz Dinlendirme Molası</div>
+            <div class="text-[11px] text-[var(--text-muted)] mt-0.5">Kesintisiz her 1.500 kelimede bir gözü dinlendirmek için okumayı nazikçe duraklatır</div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input type="checkbox" id="setting-eye-break" checked class="sr-only peer">
+            <div class="w-10 h-5 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[var(--orp-color)]"></div>
+          </label>
+        </div>
+
+        <!-- Akıllı PDF Temizleyici -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-between">
+          <div class="pr-2">
+            <div class="text-xs font-medium text-[var(--text-main)]">Akıllı PDF Temizleyici</div>
+            <div class="text-[11px] text-[var(--text-muted)] mt-0.5">Künye, dipnotlar (*), fotoğraf altı açıklamaları ve sayfa numaralarını otomatik temizler</div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input type="checkbox" id="setting-smart-pdf-clean" checked class="sr-only peer">
+            <div class="w-10 h-5 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[var(--orp-color)]"></div>
+          </label>
+        </div>
+
+        <!-- Dinamik Kelime Hızı -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-between">
+          <div>
+            <div class="text-xs font-medium text-[var(--text-main)]">Dinamik Kelime & Alıntı Hızı</div>
+            <div class="text-[11px] text-[var(--text-muted)] mt-0.5">Uzun kelimelerde ve alıntı (❝) bloklarında ritmik yavaşlar</div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input type="checkbox" id="setting-dynamic-length" checked class="sr-only peer">
+            <div class="w-10 h-5 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[var(--orp-color)]"></div>
+          </label>
+        </div>
+
+        <!-- Noktalama Duraklaması -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-between">
+          <div>
+            <div class="text-xs font-medium text-[var(--text-main)]">Noktalama Duraklaması</div>
+            <div class="text-[11px] text-[var(--text-muted)] mt-0.5">Nokta, virgül ve bölüm sonlarında ritmik yavaşlar</div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input type="checkbox" id="setting-punctuation-pause" checked class="sr-only peer">
+            <div class="w-10 h-5 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[var(--orp-color)]"></div>
+          </label>
+        </div>
+
+        <!-- Sıcak Gece Filtresi -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-between">
+          <div>
+            <div class="text-xs font-medium text-[var(--text-main)]">Sıcak Gece Filtresi (Amber)</div>
+            <div class="text-[11px] text-[var(--text-muted)] mt-0.5">Mavi ışığı keserek göz konforu sağlar</div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input type="checkbox" id="setting-warm-tint" class="sr-only peer">
+            <div class="w-10 h-5 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[var(--orp-color)]"></div>
+          </label>
+        </div>
+
+        <!-- Keyboard Shortcuts Reference -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-2">
+          <div class="text-xs font-medium text-[var(--text-main)]">Klavye Kısayolları (Masaüstü)</div>
+          <div class="grid grid-cols-2 gap-y-1.5 gap-x-3 text-[11px] text-[var(--text-muted)]">
+            <div><kbd class="px-1.5 py-0.5 rounded bg-neutral-800/50 text-[var(--text-main)] font-mono text-[10px]">Boşluk</kbd> Oynat / Durdur</div>
+            <div><kbd class="px-1.5 py-0.5 rounded bg-neutral-800/50 text-[var(--text-main)] font-mono text-[10px]">← / →</kbd> ±1 Kelime</div>
+            <div><kbd class="px-1.5 py-0.5 rounded bg-neutral-800/50 text-[var(--text-main)] font-mono text-[10px]">Shift + ←/→</kbd> ±10 Kelime</div>
+            <div><kbd class="px-1.5 py-0.5 rounded bg-neutral-800/50 text-[var(--text-main)] font-mono text-[10px]">↑ / ↓</kbd> ±25 WPM</div>
+            <div><kbd class="px-1.5 py-0.5 rounded bg-neutral-800/50 text-[var(--text-main)] font-mono text-[10px]">B</kbd> Cümleyi Kaydet</div>
+            <div><kbd class="px-1.5 py-0.5 rounded bg-neutral-800/50 text-[var(--text-main)] font-mono text-[10px]">T / F</kbd> İçindekiler / Metin</div>
+          </div>
+        </div>
+
+        <!-- Privacy Card -->
+        <div class="p-3.5 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 space-y-1">
+          <div class="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+            <span>🛡️ Sıfır Sunucu & Tam Gizlilik</span>
+          </div>
+          <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
+            Yüklediğiniz tüm PDF ve metinler %100 yerel olarak cihaz belleğinde işlenir; hiçbir sunucuya gönderilmez.
+          </p>
+        </div>
+
+        <!-- Reset Button -->
+        <div class="pt-2">
+          <div id="reset-confirm-box" class="hidden p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-center space-y-2 mb-2">
+            <p class="text-[11px] text-red-400">Tüm metinler ve yer imleri silinecek. Emin misiniz?</p>
+            <div class="flex gap-2">
+              <button id="btn-confirm-delete-yes" class="flex-1 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold">Evet, Sil</button>
+              <button id="btn-confirm-delete-no" class="flex-1 py-1.5 rounded-lg bg-[var(--card-bg)] text-xs font-semibold">Vazgeç</button>
+            </div>
+          </div>
+          <button id="btn-clear-data" class="w-full py-2.5 rounded-xl border border-[var(--card-border)] text-[var(--text-muted)] hover:text-red-400 text-xs transition">
+            Tüm Verileri Temizle
+          </button>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ========================================== -->
+    <!-- VIEW 5: RSVP OKUYUCU (MINIMALIST READER)   -->
+    <!-- ========================================== -->
+    <div id="view-reader" class="view-container hidden fixed inset-0 z-40 bg-[var(--bg-color)] flex flex-col justify-between select-none">
+
+      <!-- Top Navigation -->
+      <div id="reader-topbar" class="w-full transition-opacity duration-300">
+        <div class="flex items-center justify-between px-4 pt-5 pb-2">
+          <button id="btn-reader-back" class="p-2 rounded-full text-[var(--text-muted)] hover:text-[var(--text-main)] transition" aria-label="Geri">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+          </button>
+
+          <!-- Center Action Group: İçindekiler + Metin + Yer İmi -->
+          <div class="flex items-center gap-1.5">
+            <button id="btn-open-toc" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-[var(--text-muted)] transition text-xs font-semibold text-[var(--text-main)]" title="İçindekiler">
+              <svg class="w-3.5 h-3.5 text-[var(--orp-color)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg>
+              <span>İçindekiler</span>
+            </button>
+
+            <button id="btn-open-fulltext" class="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[var(--card-bg)]/60 border border-[var(--card-border)] hover:border-[var(--text-muted)] transition text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-main)]" title="Tüm Metni Gör">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+              <span>Metin</span>
+            </button>
+
+            <button id="btn-save-bookmark" class="p-1.5 rounded-full bg-[var(--card-bg)]/60 border border-[var(--card-border)] hover:border-[var(--orp-color)] text-[var(--text-muted)] hover:text-[var(--orp-color)] transition" title="Bu Cümleyi Kaydet">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"></path></svg>
+            </button>
+          </div>
+
+          <button id="btn-reader-settings-trigger" class="p-2 rounded-full text-[var(--text-muted)] hover:text-[var(--text-main)] transition" aria-label="Ayarlar">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+          </button>
+        </div>
+
+        <!-- Progress Line with Chapter Micro-Ticks & Top Page / ETA Indicator -->
+        <div class="px-5 mt-1">
+          <div class="relative w-full h-[3px] bg-neutral-800/60 rounded-full overflow-hidden">
+            <div id="reader-progress-fill" class="h-full bg-[var(--text-main)] opacity-75 transition-all duration-100" style="width: 0%;"></div>
+            <div id="reader-chapter-ticks" class="absolute inset-0 pointer-events-none"></div>
+          </div>
+          <div class="flex justify-between items-center text-[10px] font-mono text-[var(--text-muted)] mt-1.5 px-0.5">
+            <span id="reader-stats-word">0 / 0</span>
+            <div class="flex items-center gap-1.5">
+              <span id="reader-page-badge" class="px-2 py-0.5 rounded-md bg-[var(--card-bg)] border border-[var(--card-border)] text-[10px] font-sans font-semibold text-[var(--text-main)]">
+                Sayfa 1 / 1
+              </span>
+              <button id="reader-eta-badge" class="px-2 py-0.5 rounded-md bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-[var(--text-muted)] text-[9px] font-sans text-[var(--text-muted)] hover:text-[var(--text-main)] transition cursor-pointer" title="Bölüm / Kitap Kalan Süresi Geçişi">
+                Bölüm: ~1 dk
+              </button>
+            </div>
+            <span id="reader-stats-wpm">450 WPM</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- CENTER RSVP STAGE -->
+      <div id="reader-stage" class="flex-1 flex flex-col items-center justify-center relative cursor-pointer px-5 overflow-hidden">
+
+        <!-- Clean Countdown Pill (Only for Quick Resume) -->
+        <div id="clean-countdown" class="hidden absolute top-6 z-20 flex items-center gap-2 pl-4 pr-2 py-1.5 rounded-full bg-[var(--card-bg)] border border-[var(--card-border)] text-xs font-mono font-bold text-[var(--text-main)] shadow-lg clean-countdown-badge">
+          <span>Odaklanılıyor</span>
+          <span id="clean-countdown-val" class="w-5 h-5 rounded-full bg-[var(--orp-color)] text-white flex items-center justify-center text-[11px]">3</span>
+          <button type="button" id="btn-cancel-countdown" class="ml-1 px-2.5 py-0.5 rounded-full bg-[var(--bg-color)] border border-[var(--card-border)] hover:border-[var(--text-muted)] text-[10px] font-sans font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)] transition">
+            İptal
+          </button>
+        </div>
+
+        <!-- Top Stage Meta Row -->
+        <div class="absolute top-6 flex flex-col items-center gap-1.5 pointer-events-none max-w-[85%] text-center">
+          <div id="reader-current-section-tag" class="text-[10px] font-medium tracking-wider text-[var(--text-muted)] opacity-75 truncate max-w-full"></div>
+          <div id="reader-quote-badge" class="hidden px-2.5 py-0.5 rounded-full bg-[var(--orp-color)]/15 border border-[var(--orp-color)]/30 text-[10px] font-semibold text-[var(--orp-color)] flex items-center gap-1">
+            <span>❝ Alıntı Bloğu</span>
+          </div>
+        </div>
+
+        <!-- MODE A: NORMAL SINGLE-WORD ORP DISPLAY -->
+        <div id="stage-word-mode" class="w-full flex flex-col items-center justify-center relative">
+          <div id="reticle-top" class="reticle-line mb-5 transition-opacity duration-200"></div>
+
+          <div class="w-full flex items-center justify-center my-2">
+            <div id="orp-display" class="orp-container max-w-full overflow-hidden font-extrabold tracking-normal">
+              <span class="orp-left" id="orp-left"></span>
+              <span class="orp-center" id="orp-center">Hazır</span>
+              <span class="orp-right" id="orp-right"></span>
+            </div>
+          </div>
+
+          <div id="reticle-bottom" class="reticle-line mt-5 transition-opacity duration-200"></div>
+
+          <!-- Paused Sentence Context Preview (Strictly hidden while playing; out-of-flow for 0px ORP jump) -->
+          <div id="paused-context-sentence" class="absolute top-full left-1/2 -translate-x-1/2 w-full mt-6 px-4 max-w-sm text-center text-xs font-serif-mode italic text-[var(--text-muted)] opacity-80 leading-relaxed line-clamp-2 pointer-events-none"></div>
+        </div>
+
+        <!-- MODE B: FULL HEADING / CHAPTER TITLE CARD -->
+        <div id="stage-heading-mode" class="hidden w-full max-w-sm flex flex-col items-center justify-center text-center py-7 px-5 rounded-3xl bg-[var(--card-bg)]/70 border border-[var(--card-border)] shadow-xl">
+          <span id="heading-card-kicker" class="text-[10px] font-mono uppercase tracking-widest text-[var(--orp-color)] mb-2">BÖLÜM BAŞLIĞI</span>
+          <h2 id="heading-card-title" class="text-xl sm:text-2xl font-bold text-[var(--text-main)] leading-snug tracking-tight">
+            GİRİŞ
+          </h2>
+          <p id="heading-card-subtitle" class="text-xs text-[var(--text-muted)] mt-2.5 font-mono">
+            Sayfa 13
+          </p>
+        </div>
+
+        <!-- PAUSED STAGE FOOTER BAR -->
+        <div id="paused-stage-footer" class="absolute bottom-3 inset-x-3 flex items-center justify-between gap-2 pointer-events-none">
+          <div class="flex-1 flex justify-start">
+            <button id="btn-prev-section" class="hidden pointer-events-auto px-2.5 py-1.5 rounded-full bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-[var(--orp-color)] text-[10px] font-semibold text-[var(--text-muted)] hover:text-[var(--text-main)] shadow-md flex items-center gap-1 transition active:scale-95">
+              <svg class="w-3 h-3 text-[var(--orp-color)] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"></path></svg>
+              <span id="prev-section-label" class="truncate max-w-[85px]">Önceki Kısım</span>
+            </button>
+          </div>
+
+          <div id="reader-paused-pill" class="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--card-bg)] border border-[var(--card-border)] text-[10px] font-medium text-[var(--text-main)] shadow-md heartbeat-bubble">
+            <span class="w-1.5 h-1.5 rounded-full bg-[var(--orp-color)]"></span>
+            <span id="paused-pill-text">Başlamak için dokunun</span>
+          </div>
+
+          <div class="flex-1 flex justify-end">
+            <button id="btn-skip-section" class="hidden pointer-events-auto px-2.5 py-1.5 rounded-full bg-[var(--card-bg)] border border-[var(--orp-color)]/50 hover:border-[var(--orp-color)] text-[10px] font-semibold text-[var(--text-main)] shadow-md flex items-center gap-1 transition active:scale-95">
+              <span id="skip-section-label" class="truncate max-w-[85px]">Önsözü Atla</span>
+              <svg class="w-3 h-3 text-[var(--orp-color)] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"></path></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- BOTTOM PLAYBACK CONTROLS -->
+      <div id="reader-controls" class="w-full pb-8 pt-3 px-6 transition-opacity duration-300 safe-bottom">
+        <div class="flex items-center justify-center gap-6">
+          <button id="btn-step-back-10" class="text-xs font-mono font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] active:scale-95 transition" aria-label="10 Geri">
+            -10
+          </button>
+
+          <button id="btn-step-back-1" class="p-2 text-[var(--text-muted)] hover:text-[var(--text-main)] active:scale-95 transition" aria-label="Önceki Kelime">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+          </button>
+
+          <button id="btn-play-toggle" class="w-14 h-14 rounded-full bg-[var(--text-main)] text-[var(--bg-color)] flex items-center justify-center shadow-lg hover:scale-105 active:scale-95 transition" aria-label="Oynat / Durdur">
+            <svg id="icon-play" class="w-6 h-6 ml-0.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg>
+            <svg id="icon-pause" class="w-6 h-6 hidden" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg>
+          </button>
+
+          <button id="btn-step-fwd-1" class="p-2 text-[var(--text-muted)] hover:text-[var(--text-main)] active:scale-95 transition" aria-label="Sonraki Kelime">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+          </button>
+
+          <button id="btn-step-fwd-10" class="text-xs font-mono font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] active:scale-95 transition" aria-label="10 İleri">
+            +10
+          </button>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ========================================== -->
+    <!-- MODAL: İÇİNDEKİLER (TABLE OF CONTENTS)     -->
+    <!-- ========================================== -->
+    <div id="toc-modal" class="hidden fixed inset-0 z-50 flex flex-col bg-[var(--bg-color)]">
+      <div class="flex items-center justify-between px-5 pt-4 pb-3 border-b border-[var(--card-border)]">
+        <div>
+          <h3 class="text-sm font-bold text-[var(--text-main)]">İçindekiler</h3>
+          <p class="text-[10px] text-[var(--text-muted)]">Başlığa dokunduğunuzda o bölüm tam ekran başlık olarak açılır</p>
+        </div>
+        <button id="btn-close-toc" class="p-1.5 rounded-full text-[var(--text-muted)] hover:text-[var(--text-main)] bg-[var(--card-bg)]">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+      </div>
+
+      <div id="toc-list" class="flex-1 overflow-y-auto p-5 space-y-2 custom-scroll"></div>
+    </div>
+
+
+    <!-- ========================================== -->
+    <!-- MODAL: METNİN TAMAMINI GÖR (FULL TEXT)     -->
+    <!-- ========================================== -->
+    <div id="fulltext-modal" class="hidden fixed inset-0 z-50 flex flex-col bg-[var(--bg-color)]">
+      <div class="flex items-center justify-between px-5 pt-4 pb-3 border-b border-[var(--card-border)]">
+        <div>
+          <h3 id="fulltext-title" class="text-sm font-semibold text-[var(--text-main)]">Metin Akışı</h3>
+          <p class="text-[10px] text-[var(--text-muted)]">Başlamak istediğiniz kelimeye dokunun (duraklatılmış başlar)</p>
+        </div>
+        <button id="btn-close-fulltext" class="p-1.5 rounded-full text-[var(--text-muted)] hover:text-[var(--text-main)] bg-[var(--card-bg)]">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+      </div>
+
+      <div id="fulltext-scroll-root" class="flex-1 overflow-y-auto p-6 pb-24 safe-bottom leading-relaxed custom-scroll font-serif-mode text-base text-[var(--text-muted)] select-text">
+        <div id="fulltext-content"></div>
+      </div>
+    </div>
+
+
+    <!-- ========================================== -->
+    <!-- MODAL: KİTAP BİTTİ & PAYLAŞ (COMPLETION)   -->
+    <!-- ========================================== -->
+    <div id="completion-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/80 backdrop-blur-sm">
+      <div class="w-full max-w-sm bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 text-center space-y-4 shadow-2xl">
+        <div class="w-14 h-14 rounded-full bg-emerald-500/10 text-emerald-400 mx-auto flex items-center justify-center text-2xl">
+          🎉
+        </div>
+
+        <div>
+          <h2 class="text-lg font-bold text-[var(--text-main)]">Tebrikler, Metin Bitti!</h2>
+          <p id="completion-book-title" class="text-xs text-[var(--text-muted)] mt-0.5 truncate">Metin</p>
+        </div>
+
+        <!-- Reading Stats Grid -->
+        <div class="grid grid-cols-2 gap-2.5 p-3.5 rounded-2xl bg-black/30 border border-[var(--card-border)] text-left">
+          <div>
+            <span class="text-[10px] uppercase tracking-wider text-[var(--text-muted)] block">OKUMA SÜRESİ</span>
+            <span id="completion-time" class="text-sm font-mono font-bold text-[var(--text-main)]">0 dk 0 sn</span>
+          </div>
+          <div>
+            <span class="text-[10px] uppercase tracking-wider text-[var(--text-muted)] block">ORTALAMA HIZ</span>
+            <span id="completion-speed" class="text-sm font-mono font-bold text-[var(--text-main)]">450 WPM</span>
+          </div>
+          <div class="col-span-2 pt-2 border-t border-neutral-800/60">
+            <span class="text-[10px] uppercase tracking-wider text-[var(--text-muted)] block">KAZANILAN ZAMAN</span>
+            <span id="completion-saved" class="text-xs font-semibold text-emerald-400">Normal okumaya kıyasla ~0 dk kazandınız ⚡</span>
+          </div>
+        </div>
+
+        <!-- Referral / Word of Mouth Share Box -->
+        <div class="p-3.5 rounded-2xl bg-[var(--orp-color)]/10 border border-[var(--orp-color)]/20 text-left space-y-2">
+          <div class="text-[11px] font-semibold text-[var(--orp-color)] flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"></path></svg>
+            Arkadaşlarınla Paylaş & Hızını Göster
+          </div>
+          <p id="share-copy-text" class="text-[11px] text-[var(--text-muted)] italic leading-tight"></p>
+          <button id="btn-copy-share" class="w-full py-1.5 rounded-lg bg-[var(--card-bg)] border border-[var(--card-border)] text-[11px] font-medium text-[var(--text-main)] hover:border-[var(--text-muted)] transition flex items-center justify-center gap-1.5">
+            <span id="share-btn-label">Davet Metnini Kopyala</span>
+          </button>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="space-y-2 pt-1">
+          <button id="btn-completion-restart" class="w-full py-2.5 rounded-xl border border-[var(--card-border)] text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--card-bg)] transition">
+            Baştan Oku
+          </button>
+          <button id="btn-completion-home" class="w-full py-2.5 rounded-xl bg-[var(--text-main)] text-[var(--bg-color)] text-xs font-bold hover:opacity-90 transition">
+            Ana Sayfaya Dön
+          </button>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ========================================== -->
+    <!-- MODAL: HIZ KALİBRASYON TESTİ               -->
+    <!-- ========================================== -->
+    <div id="calibration-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/80 backdrop-blur-sm">
+      <div class="w-full max-w-sm bg-[var(--card-bg)] border border-[var(--card-border)] rounded-3xl p-6 space-y-4 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-bold text-[var(--text-main)]">Hız Kalibrasyon Testi</h3>
+            <p class="text-[10px] text-[var(--text-muted)]">Rahatça okuyabildiğiniz en yüksek hızı bulun</p>
+          </div>
+          <button id="btn-close-calibration" class="p-1 text-[var(--text-muted)] hover:text-[var(--text-main)]">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+          </button>
+        </div>
+
+        <div class="py-8 px-4 rounded-2xl bg-[var(--bg-color)] border border-[var(--card-border)] flex flex-col items-center justify-center">
+          <div id="cal-orp-display" class="orp-container max-w-full overflow-hidden font-extrabold tracking-normal text-3xl">
+            <span class="orp-left" id="cal-orp-left"></span>
+            <span class="orp-center" id="cal-orp-center">Hazır</span>
+            <span class="orp-right" id="cal-orp-right"></span>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-[var(--text-muted)]">Test Hızı</span>
+            <span id="cal-wpm-label" class="font-mono font-bold text-[var(--text-main)]">450 WPM</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btn-cal-slower" class="px-3 py-1.5 rounded-xl border border-[var(--card-border)] text-xs font-mono">-50</button>
+            <input type="range" id="cal-wpm-slider" min="150" max="950" step="25" value="450" class="flex-1">
+            <button type="button" id="btn-cal-faster" class="px-3 py-1.5 rounded-xl border border-[var(--card-border)] text-xs font-mono">+50</button>
+          </div>
+        </div>
+
+        <div class="flex gap-2">
+          <button type="button" id="btn-cal-toggle" class="flex-1 py-2.5 rounded-xl border border-[var(--card-border)] text-xs font-semibold text-[var(--text-main)]">
+            Testi Başlat
+          </button>
+          <button type="button" id="btn-cal-apply" class="flex-1 py-2.5 rounded-xl bg-[var(--text-main)] text-[var(--bg-color)] text-xs font-bold">
+            Bu Hızı Uygula
+          </button>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ========================================== -->
+    <!-- BOTTOM SHEET: GELİŞMİŞ OKUYUCU AYARLARI    -->
+    <!-- ========================================== -->
+    <div id="reader-settings-modal" class="hidden fixed inset-0 z-50 flex flex-col justify-end">
+      <div id="reader-settings-backdrop" class="fixed inset-0 bg-black/70 backdrop-blur-sm transition-opacity"></div>
+
+      <div class="relative w-full max-w-md mx-auto bg-[var(--card-bg)] rounded-t-3xl p-6 pt-3 border-t border-[var(--card-border)] shadow-2xl safe-bottom max-h-[85vh] overflow-y-auto custom-scroll">
+        <div class="w-10 h-1 bg-neutral-700/60 rounded-full mx-auto my-2"></div>
+
+        <div class="flex items-center justify-between pb-3">
+          <h3 class="text-base font-semibold text-[var(--text-main)]">Görünüm ve Okuma</h3>
+          <button id="btn-close-settings-modal" class="p-1 text-[var(--text-muted)] hover:text-[var(--text-main)]">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+          </button>
+        </div>
+
+        <!-- HIZ (WPM) -->
+        <div class="mb-5">
+          <div class="flex justify-between items-center text-xs text-[var(--text-muted)] mb-1.5">
+            <span>OKUMA HIZI</span>
+            <span id="modal-wpm-value" class="text-[var(--text-main)] font-mono font-bold">450 WPM</span>
+          </div>
+          <input type="range" id="modal-wpm-slider" min="100" max="1000" step="25" value="450" class="w-full">
+        </div>
+
+        <!-- METİN BOYUTU -->
+        <div class="mb-5">
+          <div class="text-xs text-[var(--text-muted)] mb-2">METİN BOYUTU</div>
+          <div class="grid grid-cols-4 gap-2">
+            <button class="size-choice-btn py-1.5 rounded-xl border border-[var(--card-border)] text-xs font-medium" data-size="34px">Küçük</button>
+            <button class="size-choice-btn py-1.5 rounded-xl border border-[var(--text-main)] bg-[var(--text-main)] text-[var(--bg-color)] text-xs font-semibold" data-size="46px">Orta</button>
+            <button class="size-choice-btn py-1.5 rounded-xl border border-[var(--card-border)] text-xs font-medium" data-size="56px">Büyük</button>
+            <button class="size-choice-btn py-1.5 rounded-xl border border-[var(--card-border)] text-xs font-medium" data-size="68px">Ekstra</button>
+          </div>
+        </div>
+
+        <!-- ARKA PLAN TEMALARI -->
+        <div class="mb-5">
+          <div class="text-xs text-[var(--text-muted)] mb-2.5">ARKA PLAN TEMASI</div>
+          <div class="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
+            <button class="theme-choice-btn flex flex-col items-center p-2 rounded-xl border border-[var(--card-border)] bg-[#121214] text-white hover:border-[var(--text-muted)] transition relative" data-theme="slate">
+              <span class="text-xs font-serif font-bold">Aa</span>
+              <span class="text-[9px] mt-1 text-slate-300">Obsidyen</span>
+            </button>
+            <button class="theme-choice-btn flex flex-col items-center p-2 rounded-xl border border-[var(--card-border)] bg-[#0b1324] text-[#e8f0fe] hover:border-[var(--text-muted)] transition relative" data-theme="navy">
+              <span class="text-xs font-serif font-bold">Aa</span>
+              <span class="text-[9px] mt-1 text-[#8ba3c7]">Lacivert</span>
+            </button>
+            <button class="theme-choice-btn flex flex-col items-center p-2 rounded-xl border border-[var(--card-border)] bg-[#151d18] text-[#ecf3ed] hover:border-[var(--text-muted)] transition relative" data-theme="sage">
+              <span class="text-xs font-serif font-bold">Aa</span>
+              <span class="text-[9px] mt-1 text-[#839789]">Zümrüt</span>
+            </button>
+            <button class="theme-choice-btn flex flex-col items-center p-2 rounded-xl border border-[var(--card-border)] bg-[#1a1412] text-[#f5ebe6] hover:border-[var(--text-muted)] transition relative" data-theme="espresso">
+              <span class="text-xs font-serif font-bold">Aa</span>
+              <span class="text-[9px] mt-1 text-[#a8948a]">Espresso</span>
+            </button>
+            <button class="theme-choice-btn flex flex-col items-center p-2 rounded-xl border border-[var(--card-border)] bg-black text-white hover:border-[var(--text-muted)] transition relative" data-theme="oled">
+              <span class="text-xs font-serif font-bold">Aa</span>
+              <span class="text-[9px] mt-1 text-neutral-400">OLED</span>
+            </button>
+            <button class="theme-choice-btn flex flex-col items-center p-2 rounded-xl border border-[var(--card-border)] bg-[#f7f1e5] text-[#33261d] hover:border-[var(--text-muted)] transition relative" data-theme="sepia">
+              <span class="text-xs font-serif font-bold">Aa</span>
+              <span class="text-[9px] mt-1 text-[#826e5e]">Sepya</span>
+            </button>
+            <button class="theme-choice-btn flex flex-col items-center p-2 rounded-xl border border-[var(--card-border)] bg-white text-black hover:border-[var(--text-muted)] transition relative" data-theme="light">
+              <span class="text-xs font-serif font-bold">Aa</span>
+              <span class="text-[9px] mt-1 text-neutral-500">Aydınlık</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ODAK HARFİ (ORP) RENK PALETİ VE YILDIZ GÖSTERGESİ -->
+        <div class="mb-5">
+          <div class="text-xs text-[var(--text-muted)] mb-2.5">ODAK HARFİ RENGİ</div>
+          <div class="flex items-center gap-3">
+            <div class="relative">
+              <button class="orp-color-btn w-8 h-8 rounded-full bg-[#e05e43] shadow transition hover:scale-110 flex items-center justify-center" data-color="#e05e43" title="Kiremit Kırmızı"></button>
+              <span data-star-color="#e05e43" class="rec-star-badge hidden absolute -top-1.5 -right-1.5 w-4 h-4 bg-amber-400 text-black text-[9px] font-black rounded-full flex items-center justify-center shadow pointer-events-none">★</span>
+            </div>
+            <div class="relative">
+              <button class="orp-color-btn w-8 h-8 rounded-full bg-[#f59e0b] shadow transition hover:scale-110 flex items-center justify-center" data-color="#f59e0b" title="Kehribar Altın"></button>
+              <span data-star-color="#f59e0b" class="rec-star-badge hidden absolute -top-1.5 -right-1.5 w-4 h-4 bg-amber-400 text-black text-[9px] font-black rounded-full flex items-center justify-center shadow pointer-events-none">★</span>
+            </div>
+            <div class="relative">
+              <button class="orp-color-btn w-8 h-8 rounded-full bg-[#10b981] shadow transition hover:scale-110 flex items-center justify-center" data-color="#10b981" title="Zümrüt Yeşili"></button>
+              <span data-star-color="#10b981" class="rec-star-badge hidden absolute -top-1.5 -right-1.5 w-4 h-4 bg-amber-400 text-black text-[9px] font-black rounded-full flex items-center justify-center shadow pointer-events-none">★</span>
+            </div>
+            <div class="relative">
+              <button class="orp-color-btn w-8 h-8 rounded-full bg-[#06b6d4] shadow transition hover:scale-110 flex items-center justify-center" data-color="#06b6d4" title="Gök Mavisi"></button>
+              <span data-star-color="#06b6d4" class="rec-star-badge hidden absolute -top-1.5 -right-1.5 w-4 h-4 bg-amber-400 text-black text-[9px] font-black rounded-full flex items-center justify-center shadow pointer-events-none">★</span>
+            </div>
+            <div class="relative">
+              <button class="orp-color-btn w-8 h-8 rounded-full bg-[#a855f7] shadow transition hover:scale-110 flex items-center justify-center" data-color="#a855f7" title="Lila / Mor"></button>
+              <span data-star-color="#a855f7" class="rec-star-badge hidden absolute -top-1.5 -right-1.5 w-4 h-4 bg-amber-400 text-black text-[9px] font-black rounded-full flex items-center justify-center shadow pointer-events-none">★</span>
+            </div>
+            <div class="relative">
+              <button class="orp-color-btn px-2.5 h-8 rounded-full bg-[var(--card-border)] text-[var(--text-main)] text-[10px] font-medium transition hover:scale-105" data-color="monochrome" title="Vurgu Yok">
+                Kapalı
+              </button>
+            </div>
+          </div>
+
+          <div class="mt-2 text-[11px] text-[var(--text-muted)] flex items-center gap-1.5">
+            <span class="text-amber-400 text-xs font-bold leading-none">★</span>
+            <span class="orp-rec-desc-text">Seçili arka plan rengine tavsiye edilen odak rengi: <strong class="text-[var(--text-main)]">Kehribar</strong></span>
+          </div>
+        </div>
+
+        <!-- YAZI TİPLERİ -->
+        <div class="mb-2">
+          <div class="text-xs text-[var(--text-muted)] mb-2.5">YAZI TİPİ</div>
+          <div class="grid grid-cols-4 gap-2">
+            <button class="font-choice-btn py-2 rounded-xl border border-[var(--card-border)] text-xs font-medium font-sans-mode transition" data-font="sans">
+              <span>Sans</span>
+            </button>
+            <button class="font-choice-btn py-2 rounded-xl border border-[var(--card-border)] text-xs font-medium font-lexend-mode transition" data-font="lexend">
+              <span>Lexend</span>
+            </button>
+            <button class="font-choice-btn py-2 rounded-xl border border-[var(--card-border)] text-xs font-medium font-serif-mode transition" data-font="serif">
+              <span>Serif</span>
+            </button>
+            <button class="font-choice-btn py-2 rounded-xl border border-[var(--card-border)] text-xs font-medium font-mono-mode transition" data-font="mono">
+              <span>Mono</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ========================================== -->
+    <!-- BOTTOM NAVIGATION BAR (4 TABS)             -->
+    <!-- ========================================== -->
+    <nav id="bottom-nav" class="fixed bottom-0 w-full max-w-md bg-[var(--bg-color)]/95 backdrop-blur-md border-t border-[var(--card-border)] flex items-center justify-around py-2.5 z-30 safe-bottom">
+      <button id="tab-library" class="nav-tab-btn flex flex-col items-center text-[var(--text-main)] transition" aria-label="Kitaplık">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+        <span class="text-[10px] font-medium mt-1">Kitaplık</span>
+      </button>
+
+      <button id="tab-add" class="nav-tab-btn flex flex-col items-center text-[var(--text-muted)] hover:text-[var(--text-main)] transition" aria-label="Ekle">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M12 4v16m8-8H4"></path></svg>
+        <span class="text-[10px] font-medium mt-1">Ekle</span>
+      </button>
+
+      <button id="tab-bookmarks" class="nav-tab-btn flex flex-col items-center text-[var(--text-muted)] hover:text-[var(--text-main)] transition relative" aria-label="Alıntılar">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"></path></svg>
+        <span class="text-[10px] font-medium mt-1">Alıntılar</span>
+      </button>
+
+      <button id="tab-settings" class="nav-tab-btn flex flex-col items-center text-[var(--text-muted)] hover:text-[var(--text-main)] transition" aria-label="Ayarlar">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+        <span class="text-[10px] font-medium mt-1">Ayarlar</span>
+      </button>
+    </nav>
+
+  </div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

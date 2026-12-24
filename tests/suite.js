@@ -1,0 +1,1012 @@
+import {
+  trLower,
+  trUpper,
+  isBinaryContent,
+  normalizeTurkishChars,
+  hasVowelHarmony,
+  isEnglishDocument,
+  repairBrokenTokens,
+  healBrokenTurkishSyllables,
+  healStraySingleLetters,
+  cleanTocTitleText,
+  isDecimalOrAbbreviation,
+  tokenizeText,
+  computeQuoteFlags
+} from '../src/core/turkish-text.js';
+
+import {
+  isPrefaceLine,
+  isLikelyYearNotPage,
+  parseTocLineEntry,
+  isTocPage,
+  filterNativePdfOutline,
+  extractChaptersFromPlainText
+} from '../src/core/toc-detector.js';
+
+import {
+  computeAdaptiveSpaceThreshold,
+  isPublisherOrBioPage,
+  isCoverOrFrontMatterJunkPage,
+  extractStructuredLinesFromPage,
+  assemblePdfDocumentFromRawPages,
+  parseTxtString
+} from '../src/core/pdf-extractor.js';
+
+import {
+  calculateOrp,
+  findSentenceStartIndex,
+  computeWordDelayMs,
+  getCurrentPageNumber,
+  getPrevCurrentNextChapter,
+  createActiveReadingTimer,
+  buildShareText
+} from '../src/core/rsvp-engine.js';
+
+import {
+  INITIAL_SAMPLE_TEXTS,
+  sanitizeSavedBook
+} from '../src/storage/book-store.js';
+
+export function runAllTests() {
+  const results = {
+    total: 0,
+    passed: 0,
+    failed: 0,
+    categories: {},
+    failures: []
+  };
+
+  function assertEq(category, name, actual, expected) {
+    results.total++;
+    if (!results.categories[category]) {
+      results.categories[category] = { total: 0, passed: 0, failed: 0 };
+    }
+    results.categories[category].total++;
+    const ok = Object.is(actual, expected);
+    if (ok) {
+      results.passed++;
+      results.categories[category].passed++;
+    } else {
+      results.failed++;
+      results.categories[category].failed++;
+      if (results.failures.length < 60) {
+        results.failures.push({ category, name, expected, actual });
+      }
+    }
+  }
+
+  function assertTrue(category, name, cond) {
+    assertEq(category, name, Boolean(cond), true);
+  }
+
+  /* =====================================================================
+     1. TURKISH CHARACTER, MOJIBAKE & ENTITY NORMALIZATION (100+ cases)
+     ===================================================================== */
+  const C1 = '1. Turkish Normalization & Case';
+  const entityPairs = [
+    ['&#304;stanbul', 'İstanbul'], ['&#305;s&#305;tma', 'ısıtma'],
+    ['&#286;azete', 'Ğazete'], ['da&#287;', 'dağ'],
+    ['&#350;ehir', 'Şehir'], ['ya&#351;am', 'yaşam'],
+    ['&#199;a&#287;da&#351;', 'Çağdaş'], ['ge&#231;mi&#351;', 'geçmiş'],
+    ['&#214;ns&#246;z', 'Önsöz'], ['&#220;lke', 'Ülke'],
+    ['g&#252;zel', 'güzel'], ['&Ccedil;ocuk', 'Çocuk'],
+    ['&ccedil;ay', 'çay'], ['&Ouml;nem', 'Önem'],
+    ['&ouml;rnek', 'örnek'], ['&Uuml;niversite', 'Üniversite'],
+    ['&uuml;retken', 'üretken'], ['&quot;Merhaba&quot;', '"Merhaba"'],
+    ['Ali&apos;nin', "Ali'nin"], ['A&#39;dan', "A'dan"],
+    ['A&amp;B', 'A&B'], ['merhaba&nbsp;dünya', 'merhaba dünya'],
+    ['1919&ndash;1923', '1919–1923'], ['söz&mdash;eylem', 'söz—eylem'],
+    ['devam&hellip;', 'devam…']
+  ];
+  entityPairs.forEach(([inp, exp], i) => {
+    assertEq(C1, `entity-${i}`, normalizeTurkishChars(inp), exp);
+  });
+
+  const mojibakePairs = [
+    ['Ã‡aÄŸdaÅŸ', 'Çağdaş'], ['Ä°stanbul', 'İstanbul'],
+    ['ÅŸiir', 'şiir'], ['gÃ¼zel', 'güzel'],
+    ['Ã¶nsÃ¶z', 'önsöz'], ['TÃ¼rkiye', 'Türkiye'],
+    ['Ã–zgÃ¼rlÃ¼k', 'Özgürlük'], ['baÅŸarÄ±', 'başarı'],
+    ['Ãœniversite', 'Üniversite'], ['Äžazi', 'Ğazi'],
+    ['â€™ye', '’ye'], ['â€œodakâ€\u009d', '“odak”'],
+    ['1919â€“1923', '1919–1923'], ['bÃ¶lÃ¼mâ€”1', 'bölüm—1'],
+    ['sonâ€¦', 'son…']
+  ];
+  mojibakePairs.forEach(([inp, exp], i) => {
+    assertEq(C1, `mojibake-${i}`, normalizeTurkishChars(inp), exp);
+  });
+
+  const win1254Pairs = [
+    ['\u00DDstanbul', 'İstanbul'], ['ba\u00FEar\u00FD', 'başarı'],
+    ['da\u00F0', 'dağ'], ['\u00D0azi', 'Ğazi'],
+    ['\u00DEehir', 'Şehir'], ['k\u00FDsa', 'kısa'],
+    ['\uFB01kir', 'fikir'], ['\uFB02ora', 'flora'],
+    ['e\uFB00ect', 'effect'], ['o\uFB03ce', 'office'],
+    ['ba\uFB04e', 'baffle']
+  ];
+  win1254Pairs.forEach(([inp, exp], i) => {
+    assertEq(C1, `win1254-ligature-${i}`, normalizeTurkishChars(inp), exp);
+  });
+
+  const diacriticPairs = [
+    ['C\u0327ocuk', 'Çocuk'], ['c\u0327ic\u0327ek', 'çiçek'],
+    ['S\u0327ehir', 'Şehir'], ['s\u0327arkı', 'şarkı'],
+    ['daG\u0306', 'daĞ'], ['dag\u0306', 'dağ'],
+    ['I\u0307stanbul', 'İstanbul'], ['i\u0307lim', 'ilim'],
+    ['O\u0308rnek', 'Örnek'], ['o\u0308dev', 'ödev'],
+    ['U\u0308lke', 'Ülke'], ['u\u0308züm', 'üzüm'],
+    ['C \u0327ağ', 'Çağ'], ['S \u0327imdi', 'Şimdi']
+  ];
+  diacriticPairs.forEach(([inp, exp], i) => {
+    assertEq(C1, `diacritic-${i}`, normalizeTurkishChars(inp), exp);
+  });
+
+  const casePairs = [
+    ['İSTANBUL', 'istanbul', 'İSTANBUL'],
+    ['IŞIK', 'ışık', 'IŞIK'],
+    ['ÇAĞDAŞ', 'çağdaş', 'ÇAĞDAŞ'],
+    ['ÖĞRENCİ', 'öğrenci', 'ÖĞRENCİ'],
+    ['ÜZÜM', 'üzüm', 'ÜZÜM'],
+    ['ŞEHİR', 'şehir', 'ŞEHİR'],
+    ['ĞAZİ', 'ğazi', 'ĞAZİ'],
+    ['BİLGİ', 'bilgi', 'BİLGİ'],
+    ['KIRIK', 'kırık', 'KIRIK'],
+    ['GÜNEŞ', 'güneş', 'GÜNEŞ']
+  ];
+  casePairs.forEach(([upper, lower, backUpper], i) => {
+    assertEq(C1, `trLower-${i}`, trLower(upper), lower);
+    assertEq(C1, `trUpper-${i}`, trUpper(lower), backUpper);
+  });
+
+  // 15 more combined Turkish uppercase/lowercase verification checks
+  const extraTrWords = [
+    'Çanakkale', 'Şanlıurfa', 'Ğümüşhane', 'İzmir', 'Iğdır',
+    'Ödemiş', 'Üsküdar', 'İçindekiler', 'Önsöz', 'Giriş',
+    'Çağdaşlaşma', 'Geliştirmek', 'Öğretmen', 'Sivil', 'Başarılar'
+  ];
+  extraTrWords.forEach((w, i) => {
+    const norm = normalizeTurkishChars(w);
+    assertEq(C1, `roundtrip-nfc-${i}`, norm, w);
+    assertTrue(C1, `has-tr-case-${i}`, trUpper(trLower(w)) === trUpper(w));
+  });
+
+  /* =====================================================================
+     2. BROKEN WORD / SYLLABLE & STRAY SINGLE-LETTER HEALING (500+ cases)
+     ===================================================================== */
+  const C2 = '2. Broken Word & Syllable Healing';
+  const curatedBrokenPairs = [
+    ['si vil', 'sivil'],
+    ['Si vil', 'Sivil'],
+    ['Sİ VİL', 'SİVİL'],
+    ['si vil toplum', 'sivil toplum'],
+    ['başarıla r', 'başarılar'],
+    ['BAŞARILA R', 'BAŞARILAR'],
+    ['B aşarılar', 'Başarılar'],
+    ['b a ş a r ı', 'başarı'],
+    ['G İ R İ Ş', 'GİRİŞ'],
+    ['cumhuriye t', 'cumhuriyet'],
+    ['hü kümet', 'hükümet'],
+    ['ta rih', 'tarih'],
+    ['bi lim', 'bilim'],
+    ['to plum', 'toplum'],
+    ['ka rar', 'karar'],
+    ['ge lecek', 'gelecek'],
+    ['sa vaş', 'savaş'],
+    ['dü zen', 'düzen'],
+    ['dev let', 'devlet'],
+    ['as ker', 'asker'],
+    ['öğ renci', 'öğrenci'],
+    ['ül ke', 'ülke'],
+    ['ba şarı', 'başarı'],
+    ['geliştir mek', 'geliştirmek'],
+    ['A tatürk', 'Atatürk'],
+    ['Atatürk ’ün', 'Atatürk’ün'],
+    ["1933 'te", "1933'te"],
+    ['1 9 2 3', '1923'],
+    ['1 911', '1911'],
+    ['1 93 3', '1933'],
+    ['2 0. yüzyıl', '20. yüzyıl'],
+    ['1 1 yıl', '11 yıl'],
+    ['si-\nvil', 'sivil'],
+    ['geliş- 42 tirmek', 'geliştirmek'],
+    ['başa-\nrılar', 'başarılar'],
+    ['doğ ru', 'doğru'],
+    ['son ra', 'sonra'],
+    ['“ kelime ”', '“kelime”'],
+    ['" odak "', '"odak"'],
+    ['( sayfa )', '(sayfa)'],
+    ['KEMA LİZM', 'KEMALİZM'],
+    ['Sİ VİL', 'SİVİL'],
+    ['toplum sal', 'toplumsal'],
+    ['gerçek leşme', 'gerçekleşme'],
+    ['bilim sel', 'bilimsel'],
+    ['öğret men', 'öğretmen'],
+    ['araş tırma', 'araştırma'],
+    ['yön tem', 'yöntem'],
+    ['ge lişim', 'gelişim'],
+    ['yü züncü', 'yüzüncü']
+  ];
+
+  curatedBrokenPairs.forEach(([broken, fixed], i) => {
+    assertEq(C2, `curated-${i}: ${broken}`, repairBrokenTokens(broken), fixed);
+  });
+
+  // Programmatic 2-letter broken first syllable matrix (200+ cases)
+  const brokenSyllableBank = [
+    ['si', 'vil'], ['si', 'yah'], ['si', 'lah'], ['si', 'stem'], ['si', 'yasi'],
+    ['bi', 'lim'], ['bi', 'rey'], ['bi', 'lgisayar'], ['bi', 'çim'], ['bi', 'na'],
+    ['hü', 'kümet'], ['hü', 'cre'], ['hü', 'rriyet'], ['hü', 'küm'], ['hü', 'ner'],
+    ['ka', 'rar'], ['ka', 'nun'], ['ka', 'vram'], ['ka', 'ynak'], ['ka', 'pı'],
+    ['ge', 'lecek'], ['ge', 'lişim'], ['ge', 'rek'], ['ge', 'nel'], ['ge', 'ce'],
+    ['sa', 'vaş'], ['sa', 'nat'], ['sa', 'vunma'], ['sa', 'ğlık'], ['sa', 'bah'],
+    ['dü', 'zen'], ['dü', 'şünce'], ['dü', 'nya'], ['dü', 'zey'], ['dü', 'nem'],
+    ['ül', 'ke'], ['ül', 'kü'], ['öğ', 'renci'], ['öğ', 'retmen'], ['öğ', 'retim'],
+    ['ba', 'şarı'], ['ba', 'sın'], ['ba', 'ğlantı'], ['ba', 'kış'], ['ba', 'rış'],
+    ['ko', 'şul'], ['ko', 'num'], ['ko', 'nuşma'], ['ko', 'ruma'], ['ko', 'lay'],
+    ['ça', 'lışma'], ['ça', 'ğdaş'], ['ça', 'tışma'], ['ça', 're'], ['ça', 'ba'],
+    ['me', 'tin'], ['me', 'deniyet'], ['me', 'rkez'], ['me', 'saj'], ['me', 'sele'],
+    ['ku', 'rum'], ['ku', 'vvet'], ['ku', 'ral'], ['ku', 'llanım'], ['ku', 'şak'],
+    ['va', 'tan'], ['va', 'rlık'], ['va', 'kit'], ['va', 'sıta'], ['va', 'zifesi'],
+    ['sı', 'nıf'], ['sı', 'nav'], ['sı', 'cak'], ['sı', 'nır'], ['sı', 'ra'],
+    ['do', 'ğru'], ['do', 'ğa'], ['do', 'layı'], ['do', 'stluk'], ['do', 'kum'],
+    ['to', 'plum'], ['to', 'pluluk'], ['to', 'plantı'], ['to', 'prakta'], ['ta', 'rih'],
+    ['dev', 'let'], ['as', 'ker'], ['geliş', 'tirmek'], ['yaz', 'ması'], ['oku', 'mak']
+  ];
+
+  // Test lowercase, TitleCase, ALLCAPS, and inside a sentence (85 * 4 = 340 cases)
+  brokenSyllableBank.forEach(([a, b], i) => {
+    const joined = a + b;
+    assertEq(C2, `syl-lower-${i}`, repairBrokenTokens(`${a} ${b}`), joined);
+
+    const capA = trUpper(a[0]) + a.slice(1);
+    assertEq(C2, `syl-title-${i}`, repairBrokenTokens(`${capA} ${b}`), trUpper(joined[0]) + joined.slice(1));
+
+    const upA = trUpper(a);
+    const upB = trUpper(b);
+    assertEq(C2, `syl-caps-${i}`, repairBrokenTokens(`${upA} ${upB}`), trUpper(joined));
+
+    assertEq(C2, `syl-sent-${i}`, repairBrokenTokens(`Bu ${a} ${b} önemlidir.`), `Bu ${joined} önemlidir.`);
+  });
+
+  // Programmatic detached trailing single letter & bound suffix cases (150+ cases)
+  const trailingSingleRoots = [
+    ['başarıla', 'r'], ['cumhuriye', 't'], ['hüküme', 't'], ['kitapla', 'r'], ['insanla', 'r'],
+    ['düşünceni', 'n'], ['gelişmeni', 'n'], ['yöntemle', 'r'], ['kütüphane', 'm'], ['öğrencile', 'r'],
+    ['tarihi', 'n'], ['toplumu', 'n'], ['devleti', 'n'], ['sistemi', 'n'], ['kurumla', 'r'],
+    ['sorunla', 'r'], ['kavramla', 'r'], ['değişimi', 'n'], ['zamanı', 'n'], ['kelimele', 'r'],
+    ['cümlele', 'r'], ['sayfala', 'r'], ['bölümle', 'r'], ['metinle', 'r'], ['örnekle', 'r'],
+    ['araştırmala', 'r'], ['çalışmala', 'r'], ['stratejile', 'r'], ['kararla', 'r'], ['uygulamala', 'r'],
+    ['teknolojini', 'n'], ['mühendislik', ''], ['eğitimi', 'n'], ['felsefeni', 'n'], ['bilimi', 'n']
+  ];
+  trailingSingleRoots.forEach(([stem, tail], i) => {
+    if (!tail) return;
+    assertEq(C2, `trail-1-${i}`, healStraySingleLetters(`${stem} ${tail}`), stem + tail);
+    assertEq(C2, `trail-punct-${i}`, healStraySingleLetters(`${stem} ${tail}.`), `${stem}${tail}.`);
+    assertEq(C2, `trail-sent-${i}`, repairBrokenTokens(`Yeni ${stem} ${tail} geldi.`), `Yeni ${stem}${tail} geldi.`);
+  });
+
+  const detachedSuffixPairs = [
+    ['kitap', 'lar'], ['kitap', 'lardan'], ['insan', 'ların'], ['bilim', 'ler'], ['yöntem', 'leri'],
+    ['toplum', 'sal'], ['gerçek', 'leşen'], ['çağdaş', 'laşma'], ['geliş', 'tirmek'], ['oku', 'maktadır'],
+    ['yaz', 'maktadır'], ['gör', 'mektedir'], ['anla', 'şılır'], ['özgür', 'lük'], ['bütün', 'lüğü'],
+    ['sürdürüle', 'bilir'], ['araştır', 'malar'], ['düşün', 'celer'], ['karar', 'sız'], ['verim', 'lilik'],
+    ['anlam', 'sız'], ['hız', 'lanmak'], ['odak', 'lanmak'], ['bağım', 'sızlık'], ['cumhur', 'iyet']
+  ];
+  detachedSuffixPairs.forEach(([root, suf], i) => {
+    assertEq(C2, `suf-heal-${i}`, healBrokenTurkishSyllables(`${root} ${suf}`), root + suf);
+  });
+
+  /* =====================================================================
+     3. FALSE-POSITIVE PROTECTION (300+ cases)
+     ===================================================================== */
+  const C3 = '3. False-Positive Protection';
+  const validTwoLetterSentences = [
+    'bu ev güzeldir', 've o geldi', 'da var mı', 'ki bu doğru', 'su iç ve dinlen',
+    'el al ve git', 'iş bul hemen', 'ne iyi oldu', 'az kaldı ama bitti', 'en güzel gün',
+    'ön sıra boştu', 'üç gün sürdü', 'şu an buradayım', 'ya sen ya ben', 'ol ya da öl',
+    'at ve it koştu', 'ak ve kara', 'az çok biliyor', 'on yıl geçti', 'un ve tuz ekle',
+    'ev çok temizdi', 'ay ve güneş', 'ot ve su vardı', 'ip ve ağ hazır', 'ad ve soyad',
+    'iç ve dış politika', 'aç ve tok insan', 'eş ve dost geldi', 'ok ve yay', 'iz ve toz',
+    'öz ve söz birliği', 'an ve an izledi', 'il ve ilçe merkezi', 'et ve süt ürünleri', 'ek ve kök yapısı'
+  ];
+
+  // Test each valid sentence as-is and with capitalization variations (35 * 3 = 105 cases)
+  validTwoLetterSentences.forEach((sent, i) => {
+    assertEq(C3, `valid-tr-${i}`, repairBrokenTokens(sent), sent);
+    const capSent = trUpper(sent[0]) + sent.slice(1);
+    assertEq(C3, `valid-tr-cap-${i}`, repairBrokenTokens(capSent), capSent);
+    assertEq(C3, `valid-tr-punct-${i}`, repairBrokenTokens(`${capSent}.`), `${capSent}.`);
+  });
+
+  // Standalone 'o' and 'O' pronouns (50 cases)
+  const pronounOSentences = [
+    'O gün geldi', 'O zaman anladım', 'O kitap çok iyi', 'O kadar hızlı ki', 'O büyük bir adım',
+    'O bir mühendis', 'O şehirde yaşadı', 'O yıl savaş bitti', 'O çocuk koştu', 'O gece sessizdi',
+    'o gün geldi', 'o zaman bitti', 'o kitap masada', 'o kadar kolay', 'o büyük ev',
+    'o bir doktor', 'o şehir uzak', 'o yıl geçti', 'o ses duyuldu', 'o an durdu',
+    'O evin önünde durdu', 'O okul çok eski', 'O adam konuştu', 'O kadın güldü', 'O duvar yıkıldı'
+  ];
+  pronounOSentences.forEach((sent, i) => {
+    assertEq(C3, `pronoun-o-${i}`, repairBrokenTokens(sent), sent);
+    assertEq(C3, `pronoun-o-dot-${i}`, repairBrokenTokens(`${sent}.`), `${sent}.`);
+  });
+
+  // English technical & general phrases must NOT merge (80 cases)
+  const validEnglishPhrases = [
+    'in the book', 'to be or not to be', 'is an apple', 'of AI systems', 'at 5 km',
+    'by the way', 'on the page', 'no one knows', 'so far so good', 'up to you',
+    'we are ready', 'he is here', 'if you can', 'do not stop', 'go to work',
+    'it is a test', 'this is a book', 'read a page', 'in a new world', 'as a result',
+    'or you can wait', 'my new code', 'me to you', 'at home now', 'on a fast track',
+    'in the morning', 'to read fast', 'to make it work', 'of the system', 'by all means',
+    'is it good', 'an old story', 'no new message', 'so much time', 'up and down',
+    'we can read', 'he was right', 'if it works', 'do it now', 'go home early'
+  ];
+  validEnglishPhrases.forEach((phrase, i) => {
+    assertEq(C3, `en-phrase-${i}`, repairBrokenTokens(phrase), phrase);
+    assertEq(C3, `en-phrase-cap-${i}`, repairBrokenTokens(phrase[0].toUpperCase() + phrase.slice(1)), phrase[0].toUpperCase() + phrase.slice(1));
+  });
+
+  // Numbers, decimals, ordinals, Turkish abbreviations & poems (70+ cases)
+  const abbrAndPoemCases = [
+    'Dr. Ali geldi.', 'Prof. Dr. Ayşe konuştu.', 'Av. Mehmet bey burada.',
+    '20. yüzyıl başında.', '3.14 sayısı önemlidir.', '1.5 kat hızlandı.',
+    '1919 yılında başladı.', '1923 tarihinde kuruldu.', 's. 45 içinde yazılı.',
+    'bkz. sayfa 12.', 'vs. gibi durumlar.', 'vb. konular işlendi.',
+    'T.C. yasalarına göre.', 'M.Ö. 300 yılları.', 'II. Dünya Savaşı.',
+    'Sessiz bir akşamüstü başlar yolculuk.', 'Her dize kendi ritmiyle akar zihne.',
+    'Ve o an bir yıldız kaydı.', 'Bu da geçer ya hu.', 'Ne var ki zaman kısa.'
+  ];
+  abbrAndPoemCases.forEach((txt, i) => {
+    assertEq(C3, `abbr-poem-${i}`, repairBrokenTokens(txt), txt);
+  });
+
+  assertTrue(C3, 'isAbbr-dr', isDecimalOrAbbreviation('Dr.'));
+  assertTrue(C3, 'isAbbr-prof', isDecimalOrAbbreviation('Prof.'));
+  assertTrue(C3, 'isAbbr-ord', isDecimalOrAbbreviation('20.'));
+  assertTrue(C3, 'isAbbr-dec', isDecimalOrAbbreviation('3.14'));
+  assertTrue(C3, 'isAbbr-roman', isDecimalOrAbbreviation('II.'));
+  assertEq(C3, 'isAbbr-normal', isDecimalOrAbbreviation('kitap.'), false);
+  assertTrue(C3, 'binary-detect', isBinaryContent('\x00\x01\x02\x03\x04\x05\x06\x07binary'));
+  assertEq(C3, 'binary-clean', isBinaryContent('Normal Türkçe metin'), false);
+
+  /* =====================================================================
+     4. STRICT TOC & PREFACE DETECTION (500+ synthetic documents)
+     ===================================================================== */
+  const C4 = '4. Strict TOC & Preface Detection';
+
+  // 4A. Positive TOC cases (100+ cases)
+  for (let i = 0; i < 40; i++) {
+    const pages = [
+      {
+        pdfPageNum: 1,
+        lines: [{ text: 'Kısa Kapak Başlığı', y: 700, fontSize: 20 }]
+      },
+      {
+        pdfPageNum: 2,
+        lines: [
+          { text: 'İÇİNDEKİLER', y: 740, fontSize: 16 },
+          { text: `Önsöz .......................... 5`, y: 700, fontSize: 11 },
+          { text: `Giriş ve Yöntem ................ ${12 + i}`, y: 680, fontSize: 11 },
+          { text: `Bölüm ${i + 1}: Ana Konu ......... ${30 + i}`, y: 660, fontSize: 11 },
+          { text: `Sonuç .......................... ${60 + i}`, y: 640, fontSize: 11 }
+        ]
+      },
+      {
+        pdfPageNum: 5,
+        lines: [
+          { text: 'Önsöz', y: 720, fontSize: 14 },
+          { text: 'Bu kitabın önsözü okuyucuya temel çerçeveyi sunar ve asla silinmemelidir.', y: 690, fontSize: 11 }
+        ]
+      },
+      {
+        pdfPageNum: 12 + i,
+        lines: [
+          { text: `Giriş ve Yöntem`, y: 720, fontSize: 14 },
+          { text: 'Bilimsel araştırma yöntemleri üzerine kapsamlı inceleme burada başlar.', y: 690, fontSize: 11 }
+        ]
+      },
+      {
+        pdfPageNum: 30 + i,
+        lines: [
+          { text: `Bölüm ${i + 1}: Ana Konu`, y: 720, fontSize: 14 },
+          { text: 'Ana konunun ayrıntıları bu bölümde ele alınmaktadır.', y: 690, fontSize: 11 }
+        ]
+      },
+      {
+        pdfPageNum: 60 + i,
+        lines: [
+          { text: 'Sonuç', y: 720, fontSize: 14 },
+          { text: 'Genel değerlendirme ve sonuç metni burada yer alır.', y: 690, fontSize: 11 }
+        ]
+      }
+    ];
+    const doc = assemblePdfDocumentFromRawPages(pages, [], { totalPages: 90 + i });
+    assertEq(C4, `pos-toc-len-${i}`, doc.chapters.length, 4);
+    assertTrue(C4, `pos-preface-kept-${i}`, doc.finalText.includes('önsözü okuyucuya'));
+    assertEq(C4, `pos-toc-first-${i}`, doc.chapters[0].title, 'Önsöz');
+  }
+
+  // Dotless geometric right-aligned TOC (40 cases)
+  for (let i = 0; i < 40; i++) {
+    const tocLines = [
+      { text: 'İçindekiler', y: 740, fontSize: 16 },
+      { text: 'Önsöz 4', y: 700, fontSize: 11, rightNumber: 4, rightNumberX: 520, leftTitle: 'Önsöz' },
+      { text: 'Birinci Kısım 10', y: 680, fontSize: 11, rightNumber: 10, rightNumberX: 521, leftTitle: 'Birinci Kısım' },
+      { text: `İkinci Kısım ${22 + i}`, y: 660, fontSize: 11, rightNumber: 22 + i, rightNumberX: 520, leftTitle: 'İkinci Kısım' },
+      { text: `Üçüncü Kısım ${40 + i}`, y: 640, fontSize: 11, rightNumber: 40 + i, rightNumberX: 522, leftTitle: 'Üçüncü Kısım' }
+    ];
+    assertTrue(C4, `geo-toc-detect-${i}`, isTocPage(tocLines, 2, 120, false));
+  }
+
+  // Preface BEFORE TOC must NEVER be dropped (20 cases)
+  for (let i = 0; i < 20; i++) {
+    const pages = [
+      {
+        pdfPageNum: 1,
+        lines: [{ text: 'Kitap Kapağı', y: 700, fontSize: 22 }]
+      },
+      {
+        pdfPageNum: 2,
+        lines: [
+          { text: 'ISBN 978-605-0000-00-0', y: 700, fontSize: 9 },
+          { text: 'Tüm hakları saklıdır. Yayın hakları yayınevine aittir.', y: 680, fontSize: 9 },
+          { text: 'Baskı ve cilt: Örnek Matbaa', y: 660, fontSize: 9 }
+        ]
+      },
+      {
+        pdfPageNum: 3,
+        lines: [
+          { text: 'ÖNSÖZ', y: 720, fontSize: 14 },
+          { text: `Bu önsöz TOC sayfasından önce gelmektedir ve seri ${i} için mutlaka korunmalıdır.`, y: 690, fontSize: 11 }
+        ]
+      },
+      {
+        pdfPageNum: 4,
+        lines: [
+          { text: 'İÇİNDEKİLER', y: 740, fontSize: 16 },
+          { text: 'Önsöz .................. 3', y: 700, fontSize: 11 },
+          { text: 'Giriş .................. 5', y: 680, fontSize: 11 }
+        ]
+      },
+      {
+        pdfPageNum: 5,
+        lines: [
+          { text: 'Giriş', y: 720, fontSize: 14 },
+          { text: 'Birinci bölüm metni burada başlar ve devam eder.', y: 690, fontSize: 11 }
+        ]
+      }
+    ];
+    const doc = assemblePdfDocumentFromRawPages(pages, [], { totalPages: 40 });
+    assertTrue(C4, `preface-before-toc-kept-${i}`, doc.finalText.includes(`seri ${i} için mutlaka korunmalıdır`));
+    assertEq(C4, `preface-before-toc-chapters-${i}`, doc.chapters.length, 2);
+    assertTrue(C4, `pub-page-removed-${i}`, !doc.finalText.includes('978-605'));
+  }
+
+  // 4B. Negative TOC cases: MUST produce chapters.length === 0 (400+ synthetic documents!)
+  // 100 Poems
+  for (let i = 0; i < 100; i++) {
+    const poemPages = [
+      {
+        pdfPageNum: 1,
+        lines: [
+          { text: `Şiir ${i + 1}: Akşam Rüzgarı`, y: 740, fontSize: 14 },
+          { text: 'Sessiz bir akşamüstü başlar yolculuk...', y: 700, fontSize: 11 },
+          { text: 'Ufukta kızıl bir çizgi belirdiğinde...', y: 680, fontSize: 11 },
+          { text: 'Her dize kendi ritmiyle akar zihne...', y: 660, fontSize: 11 },
+          { text: 'Zaman durur gibi olur saat 11', y: 640, fontSize: 11 }
+        ]
+      }
+    ];
+    const doc = assemblePdfDocumentFromRawPages(poemPages, [], { totalPages: 2 });
+    assertEq(C4, `neg-poem-pdf-${i}`, doc.chapters.length, 0);
+  }
+
+  // 100 Chronologies & historical year lists (years 1919, 1923, 2024 must NEVER look like TOC page numbers!)
+  for (let i = 0; i < 100; i++) {
+    const yr = 1900 + (i % 90);
+    const chronoLines = [
+      { text: `Cumhuriyetin İlk Yılları Kronolojisi ${yr}`, y: 740, fontSize: 12 },
+      { text: `Büyük Millet Meclisi açılışı ......... ${yr}`, y: 700, fontSize: 11 },
+      { text: `Yeni eğitim yasası .................. ${yr + 1}`, y: 680, fontSize: 11 },
+      { text: `Sanayi hamlesi ...................... ${yr + 2}`, y: 660, fontSize: 11 },
+      { text: `Bilimsel reform ..................... ${yr + 3}`, y: 640, fontSize: 11 }
+    ];
+    assertEq(C4, `neg-chrono-${i}`, isTocPage(chronoLines, 2, 120, false), false);
+    assertEq(C4, `neg-year-check-${i}`, isLikelyYearNotPage(yr, 120), true);
+  }
+
+  // 100 Prose/Ellipsis/Data-Table pages
+  for (let i = 0; i < 100; i++) {
+    const tableOrProse = [
+      { text: `Üretim miktarı ... ${500 - i * 3}`, y: 700, fontSize: 11, rightNumber: 500 - i * 3, rightNumberX: 400 + (i % 5) * 30, leftTitle: 'Üretim miktarı' },
+      { text: `İhracat tutarı ... ${120 + i}`, y: 680, fontSize: 11, rightNumber: 120 + i, rightNumberX: 520, leftTitle: 'İhracat tutarı' },
+      { text: `Nüfus yoğunluğu ... ${40}`, y: 660, fontSize: 11, rightNumber: 40, rightNumberX: 450, leftTitle: 'Nüfus yoğunluğu' },
+      { text: `Ortalama değer ... ${1950}`, y: 640, fontSize: 11 }
+    ];
+    assertEq(C4, `neg-table-nonmono-${i}`, isTocPage(tableOrProse, 3, 80, false), false);
+  }
+
+  // 50 Plain text poems/essays without TOC header + 50 junk native PDF outlines
+  for (let i = 0; i < 50; i++) {
+    const plainPoem = `Dize bir burada\nDize iki şu anda\nDize üç ${i + 1}\nSon dize burada biter.`;
+    const res = extractChaptersFromPlainText(plainPoem);
+    assertEq(C4, `neg-plain-poem-${i}`, res.chapters.length, 0);
+
+    const junkOutline = [
+      { title: 'Page 1', pdfPage: 1, page: 1 },
+      { title: 'Page 2', pdfPage: 2, page: 2 },
+      { title: `Slide ${i + 1}`, pdfPage: 3, page: 3 }
+    ];
+    assertEq(C4, `neg-junk-outline-${i}`, filterNativePdfOutline(junkOutline, 50).length, 0);
+  }
+
+  // Same-page junk outline rejection
+  const flatOutline = [
+    { title: 'Bölüm A', pdfPage: 1, page: 1 },
+    { title: 'Bölüm B', pdfPage: 1, page: 1 },
+    { title: 'Bölüm C', pdfPage: 1, page: 1 },
+    { title: 'Bölüm D', pdfPage: 1, page: 1 }
+  ];
+  assertEq(C4, 'neg-flat-outline', filterNativePdfOutline(flatOutline, 50).length, 0);
+
+  // Publisher page protection check
+  assertEq(
+    C4,
+    'pub-protects-preface',
+    isPublisherOrBioPage('Önsöz. Bu eserin tüm hakları saklıdır, yayınevine teşekkürler.', [{ text: 'ÖNSÖZ' }], 3),
+    false
+  );
+  assertTrue(
+    C4,
+    'pub-catches-copyright',
+    isPublisherOrBioPage('ISBN 978-975-0000-00-0 Sertifika No 12345 Tüm hakları saklıdır Baskı ve cilt Matbaa', [{ text: 'Künye' }], 2)
+  );
+  assertTrue(C4, 'preface-detect-tr', isPrefaceLine('ÖN SÖZ'));
+  assertEq(C4, 'parse-txt-no-toc', parseTxtString('Merhaba dünya.\nBu kısa bir deneme metnidir.').chapters.length, 0);
+
+  /* =====================================================================
+     5. ORP, RSVP TIMING, ADAPTIVE PDF GEOMETRY & TIMER (100+ cases)
+     ===================================================================== */
+  const C5 = '5. ORP, Timing & Adaptive Geometry';
+
+  // ORP verification (35 cases)
+  const orpG = calculateOrp('geliştirmek');
+  assertEq(C5, 'orp-gelistirmek-left', orpG.left, 'geliş');
+  assertEq(C5, 'orp-gelistirmek-center', orpG.center, 't');
+  assertEq(C5, 'orp-gelistirmek-right', orpG.right, 'irmek');
+
+  const orpQuoted = calculateOrp('“geliştirmek”,');
+  assertEq(C5, 'orp-quoted-left', orpQuoted.left, '“geliş');
+  assertEq(C5, 'orp-quoted-center', orpQuoted.center, 't');
+  assertEq(C5, 'orp-quoted-right', orpQuoted.right, 'irmek”,');
+
+  const orpParen = calculateOrp('(Türkçe)');
+  assertEq(C5, 'orp-paren-center', orpParen.center, 'r');
+
+  for (let len = 1; len <= 20; len++) {
+    const w = 'a'.repeat(len);
+    const r = calculateOrp(w);
+    const expectedMid = len <= 1 ? 0 : Math.floor((len - 1) / 2);
+    assertEq(C5, `orp-len-${len}`, r.left.length, expectedMid);
+    assertEq(C5, `orp-reconstruct-${len}`, r.left + r.center + r.right, w);
+
+    const wrapped = `"${w}",`;
+    const rw = calculateOrp(wrapped);
+    assertEq(C5, `orp-wrapped-len-${len}`, rw.left.length, 1 + expectedMid);
+    assertEq(C5, `orp-wrapped-reconstruct-${len}`, rw.left + rw.center + rw.right, wrapped);
+  }
+
+  // Timing & end-of-sentence / end-of-chapter deceleration floors (30 cases)
+  [200, 450, 700, 900].forEach(wpm => {
+    const normalDelay = computeWordDelayMs({
+      word: 'kelime',
+      index: 5,
+      totalWords: 50,
+      wpm,
+      playBurstWordCount: 25,
+      chapters: [{ title: 'B2', wordIndex: 30 }],
+      settings: { rampUp: true, dynamicLength: true, punctuationPause: true }
+    });
+    const endSentenceDelay = computeWordDelayMs({
+      word: 'bitti.',
+      index: 6,
+      totalWords: 50,
+      wpm,
+      playBurstWordCount: 25,
+      chapters: [{ title: 'B2', wordIndex: 30 }],
+      settings: { rampUp: true, dynamicLength: true, punctuationPause: true }
+    });
+    const preChapter2 = computeWordDelayMs({
+      word: 'önceki',
+      index: 27,
+      totalWords: 50,
+      wpm,
+      playBurstWordCount: 25,
+      chapters: [{ title: 'B2', wordIndex: 30 }],
+      settings: { rampUp: true, dynamicLength: true, punctuationPause: true }
+    });
+    const preChapter1 = computeWordDelayMs({
+      word: 'sonraki',
+      index: 28,
+      totalWords: 50,
+      wpm,
+      playBurstWordCount: 25,
+      chapters: [{ title: 'B2', wordIndex: 30 }],
+      settings: { rampUp: true, dynamicLength: true, punctuationPause: true }
+    });
+    const lastBeforeChapter = computeWordDelayMs({
+      word: 'son',
+      index: 29,
+      totalWords: 50,
+      wpm,
+      playBurstWordCount: 25,
+      chapters: [{ title: 'B2', wordIndex: 30 }],
+      settings: { rampUp: true, dynamicLength: true, punctuationPause: true }
+    });
+
+    assertTrue(C5, `delay-sent-floor-${wpm}`, endSentenceDelay >= 380 && endSentenceDelay > normalDelay);
+    assertTrue(C5, `delay-chap-2-${wpm}`, preChapter2 >= 220);
+    assertTrue(C5, `delay-chap-1-${wpm}`, preChapter1 >= 300);
+    assertTrue(C5, `delay-chap-0-${wpm}`, lastBeforeChapter >= 820);
+  });
+
+  // Ramp-up check
+  const rampStart = computeWordDelayMs({
+    word: 'kelime',
+    index: 0,
+    totalWords: 20,
+    wpm: 500,
+    playBurstWordCount: 0,
+    settings: { rampUp: true, dynamicLength: false, punctuationPause: false }
+  });
+  const rampFull = computeWordDelayMs({
+    word: 'kelime',
+    index: 10,
+    totalWords: 20,
+    wpm: 500,
+    playBurstWordCount: 20,
+    settings: { rampUp: true, dynamicLength: false, punctuationPause: false }
+  });
+  assertTrue(C5, 'ramp-up-slower-start', rampStart > rampFull);
+
+  // Sentence start & chapter navigation & Önsöz skip (12 cases)
+  const sampleWords = ['Bu', 'ilk', 'cümle.', 'Dr.', 'Ali', 'ikinci', 'cümleye', 'geçti.', 'Üçüncü', 'cümle.'];
+  assertEq(C5, 'sent-start-0', findSentenceStartIndex(sampleWords, 0), 0);
+  assertEq(C5, 'sent-start-abbr', findSentenceStartIndex(sampleWords, 6), 3);
+  assertEq(C5, 'sent-start-third', findSentenceStartIndex(sampleWords, 9), 8);
+
+  const navBook = {
+    totalWords: 100,
+    chapters: [
+      { title: 'Önsöz', group: 'ÖNSÖZ', wordIndex: 0, page: 5 },
+      { title: 'Önsöz Alt Başlık', group: 'ÖNSÖZ', wordIndex: 10, page: 7 },
+      { title: 'Giriş', group: 'GİRİŞ', wordIndex: 30, page: 12 },
+      { title: 'Bölüm 1', group: 'BÖLÜM 1', wordIndex: 70, page: 24 }
+    ]
+  };
+  const navAtOnsoz = getPrevCurrentNextChapter(5, navBook);
+  assertEq(C5, 'nav-onsoz-cur', navAtOnsoz.current.title, 'Önsöz');
+  assertEq(C5, 'nav-onsoz-skip-to-giris', navAtOnsoz.next.title, 'Giriş');
+  const navAtB1 = getPrevCurrentNextChapter(70, navBook);
+  assertEq(C5, 'nav-b1-cur', navAtB1.current.title, 'Bölüm 1');
+  assertEq(C5, 'nav-b1-prev', navAtB1.prev.title, 'Giriş');
+
+  // Adaptive PDF Space Threshold & Structured Line Reconstruction (10 cases)
+  const bimodalRatios = [
+    0.05, 0.06, 0.07, 0.08, 0.09, 0.06, 0.07, 0.08,
+    0.34, 0.36, 0.38, 0.35, 0.37, 0.39, 0.35, 0.36
+  ];
+  const learnedThreshold = computeAdaptiveSpaceThreshold(bimodalRatios);
+  assertTrue(C5, 'adaptive-thresh-range', learnedThreshold >= 0.18 && learnedThreshold <= 0.28);
+
+  // Simulate PDF items with kerning split ("si" + gap 0.8 + "vil", real space 4.5, "toplum")
+  const simItems = [
+    { str: 'si', transform: [12, 0, 0, 12, 50, 700], width: 9 },
+    { str: 'vil', transform: [12, 0, 0, 12, 59.8, 700], width: 12 },
+    { str: 'to', transform: [12, 0, 0, 12, 76.3, 700], width: 10 },
+    { str: 'plum', transform: [12, 0, 0, 12, 87.1, 700], width: 22 }
+  ];
+  const simPage = extractStructuredLinesFromPage({ items: simItems });
+  assertEq(C5, 'pdf-geom-repair', simPage.lines[0].text, 'sivil toplum');
+
+  // Active reading timer pause/resume/reset (8 cases)
+  let mockNow = 1000;
+  const timer = createActiveReadingTimer(() => mockNow);
+  assertEq(C5, 'timer-init', timer.getElapsedMs(), 0);
+  timer.start();
+  mockNow += 5000;
+  assertEq(C5, 'timer-running', timer.getElapsedMs(), 5000);
+  timer.pause();
+  mockNow += 60000; // paused for 60s — must NOT count!
+  assertEq(C5, 'timer-paused-ignored', timer.getElapsedMs(), 5000);
+  timer.start();
+  mockNow += 3000;
+  assertEq(C5, 'timer-resumed', timer.getElapsedMs(), 8000);
+  timer.reset();
+  assertEq(C5, 'timer-reset', timer.getElapsedMs(), 0);
+
+  // Page number & share text consistency
+  const pg = getCurrentPageNumber(25, { pageCount: 40, pageBreakIndices: [{ wordIndex: 0, pageNumber: 5 }, { wordIndex: 20, pageNumber: 12 }] });
+  assertEq(C5, 'page-break-lookup', pg.current, 12);
+  const share = buildShareText('Deneme', 500, 90);
+  assertTrue(C5, 'share-text-url', share.includes('https://odak.app/davet') && share.includes('500 WPM'));
+
+  /* =====================================================================
+     6. FB_1 REGRESSION SUITE (Sample Migration, Quotes, EN Guard, ORP, TOC)
+     ===================================================================== */
+  const C6 = '6. FB_1 Regression Suite';
+
+  // 6A. Sample books & sanitizeSavedBook migration
+  const sampleModern = INITIAL_SAMPLE_TEXTS.find(s => s.id === 'sample-modern-bilim');
+  const sampleSiir = INITIAL_SAMPLE_TEXTS.find(s => s.id === 'sample-siir-ritim');
+  assertTrue(C6, 'sample-modern-exists', Boolean(sampleModern));
+  assertTrue(C6, 'sample-siir-exists', Boolean(sampleSiir));
+
+  const modernWords = tokenizeText(sampleModern.content);
+  const siirWords = tokenizeText(sampleSiir.content);
+  assertEq(C6, 'sample-modern-totalWords', sampleModern.totalWords, 68);
+  assertEq(C6, 'sample-modern-wordCount-match', modernWords.length, sampleModern.totalWords);
+  assertEq(C6, 'sample-siir-totalWords', sampleSiir.totalWords, 35);
+  assertEq(C6, 'sample-siir-wordCount-match', siirWords.length, sampleSiir.totalWords);
+
+  const expectedModernIndices = [0, 17, 42];
+  assertEq(C6, 'sample-modern-chap-count', sampleModern.chapters.length, 3);
+  sampleModern.chapters.forEach((ch, idx) => {
+    assertEq(C6, `sample-modern-chap-idx-${idx}`, ch.wordIndex, expectedModernIndices[idx]);
+    if (ch.wordIndex > 0) {
+      const prevW = modernWords[ch.wordIndex - 1];
+      const endsSentence = /[.!?…][”"’')]*$/.test(prevW) && !isDecimalOrAbbreviation(prevW);
+      assertTrue(C6, `sample-modern-chap-sentence-boundary-${idx}`, endsSentence);
+    }
+  });
+  sampleModern.pageBreakIndices.forEach((pb, idx) => {
+    assertEq(C6, `sample-modern-pagebreak-idx-${idx}`, pb.wordIndex, expectedModernIndices[idx]);
+  });
+
+  // Stale cached sample-modern-bilim migration with wrong indices (20, 48) and out-of-range progressIndex
+  const staleCachedHigh = sanitizeSavedBook({
+    id: 'sample-modern-bilim',
+    title: 'Bilim ve Modern Düşünce Rehberi',
+    content: 'eski icerik',
+    totalWords: 99,
+    progressIndex: 120,
+    pageCount: 10,
+    pageBreakIndices: [{ wordIndex: 0, pageNumber: 1 }, { wordIndex: 20, pageNumber: 2 }, { wordIndex: 48, pageNumber: 3 }],
+    chapters: [
+      { title: 'Önsöz', group: '', wordIndex: 0, page: 5 },
+      { title: 'Eski 1', group: 'GİRİŞ', wordIndex: 20, page: 12 },
+      { title: 'Eski 2', group: 'BÖLÜM 1', wordIndex: 48, page: 24 }
+    ]
+  });
+  assertEq(C6, 'migrate-modern-totalWords', staleCachedHigh.totalWords, 68);
+  assertEq(C6, 'migrate-modern-chap0', staleCachedHigh.chapters[0].wordIndex, 0);
+  assertEq(C6, 'migrate-modern-chap1', staleCachedHigh.chapters[1].wordIndex, 17);
+  assertEq(C6, 'migrate-modern-chap2', staleCachedHigh.chapters[2].wordIndex, 42);
+  assertEq(C6, 'migrate-modern-progress-clamped-high', staleCachedHigh.progressIndex, 67);
+
+  const staleCachedValid = sanitizeSavedBook({
+    id: 'sample-modern-bilim',
+    progressIndex: 25,
+    chapters: [{ title: 'Stale', wordIndex: 20 }, { title: 'Stale2', wordIndex: 48 }]
+  });
+  assertEq(C6, 'migrate-modern-progress-preserved', staleCachedValid.progressIndex, 25);
+
+  const staleCachedNeg = sanitizeSavedBook({
+    id: 'sample-modern-bilim',
+    progressIndex: -10,
+    chapters: []
+  });
+  assertEq(C6, 'migrate-modern-progress-clamped-low', staleCachedNeg.progressIndex, 0);
+
+  // 6B. Straight quotes, colon+quote separation & computeQuoteFlags leak prevention
+  assertEq(C6, 'straight-quote-open-word', repairBrokenTokens('anlatan"Kemalizm'), 'anlatan "Kemalizm');
+  assertEq(C6, 'straight-quote-colon', repairBrokenTokens('etmiştir:"Kemalist'), 'etmiştir: "Kemalist');
+  assertEq(C6, 'straight-quote-apos', repairBrokenTokens("Devrimi'nden\"Kemalist"), 'Devrimi\'nden "Kemalist');
+  assertEq(C6, 'straight-quote-close-word', repairBrokenTokens('devrim"diye'), 'devrim" diye');
+  assertEq(C6, 'straight-quote-close-comma', repairBrokenTokens('rekir,"diyerek'), 'rekir," diyerek');
+
+  const gluedQuotePara =
+    'Yazar şöyle etmiştir:"Kemalist devrim"diye özetledi. ' +
+    'Sonrasında bu cümle alıntı dışında normal şekilde uzun uzun devam eder ve asla altmış beş kelime boyunca alıntı sızıntısı yapmaz.';
+  const gluedQuoteWords = tokenizeText(gluedQuotePara);
+  const gluedQuoteFlags = computeQuoteFlags(gluedQuoteWords);
+  const idxKemalist = gluedQuoteWords.indexOf('"Kemalist');
+  const idxDevrim = gluedQuoteWords.indexOf('devrim"');
+  const idxDiye = gluedQuoteWords.indexOf('diye');
+  assertTrue(C6, 'quote-flags-token-split-ok', idxKemalist >= 0 && idxDevrim === idxKemalist + 1 && idxDiye === idxDevrim + 1);
+  assertEq(C6, 'quote-flags-open-true', gluedQuoteFlags[idxKemalist], true);
+  assertEq(C6, 'quote-flags-close-true', gluedQuoteFlags[idxDevrim], true);
+  assertEq(C6, 'quote-flags-after-close-false', gluedQuoteFlags[idxDiye], false);
+  assertTrue(C6, 'quote-flags-no-leak-tail', gluedQuoteFlags.slice(idxDiye).every(f => f === false));
+
+  // Direct mid-token closing quote test for computeQuoteFlags
+  const midTokenFlags = computeQuoteFlags(['“Merhaba', 'dünya”diye', 'konuştu', 'sonra']);
+  assertEq(C6, 'quote-flags-mid-open', midTokenFlags[0], true);
+  assertEq(C6, 'quote-flags-mid-close', midTokenFlags[1], true);
+  assertEq(C6, 'quote-flags-mid-after-1', midTokenFlags[2], false);
+  assertEq(C6, 'quote-flags-mid-after-2', midTokenFlags[3], false);
+
+  // 6C. Sentence period split vs URL/decimal/abbreviation preservation
+  assertEq(C6, 'period-split-en', repairBrokenTokens('blue.Ad'), 'blue. Ad');
+  assertEq(C6, 'period-split-tr', repairBrokenTokens('bitti.Yeni'), 'bitti. Yeni');
+  assertEq(C6, 'period-keep-url', repairBrokenTokens('www.press.chicago.edu'), 'www.press.chicago.edu');
+  assertEq(C6, 'period-keep-decimal', repairBrokenTokens('3.14'), '3.14');
+  assertEq(C6, 'period-keep-tc', repairBrokenTokens('T.C.'), 'T.C.');
+  assertEq(C6, 'period-keep-phd', repairBrokenTokens('Ph.D.'), 'Ph.D.');
+
+  // 6D. English document protection without breaking Turkish healing
+  const enSample = 'To put it so much to the point, we can read the book in the morning and see how it works.';
+  const trSample = 'Bilimsel düşüncenin günlük hayata uygulanması bu sürecin en önemli yapı taşlarıdır.';
+  assertEq(C6, 'isEnglishDoc-en-true', isEnglishDocument(enSample), true);
+  assertEq(C6, 'isEnglishDoc-tr-false', isEnglishDocument(trSample), false);
+  assertEq(C6, 'en-protect-sentence-auto', repairBrokenTokens('To put it so much to the point'), 'To put it so much to the point');
+  assertEq(C6, 'en-protect-sentence-opt', repairBrokenTokens('To put it so much to the point', { isEnglish: true }), 'To put it so much to the point');
+  assertEq(C6, 'en-protect-so-much', repairBrokenTokens('so much'), 'so much');
+  assertEq(C6, 'en-protect-to-the', repairBrokenTokens('to the'), 'to the');
+  assertEq(C6, 'en-protect-single-A-I', repairBrokenTokens('A good book. I read a page.', { isEnglish: true }), 'A good book. I read a page.');
+  // Turkish healing remains intact
+  assertEq(C6, 'tr-heal-still-works-sivil', repairBrokenTokens('si vil toplum'), 'sivil toplum');
+  assertEq(C6, 'tr-heal-still-works-toplum', repairBrokenTokens('to plum'), 'toplum');
+
+  // 6E. Detached 2-letter suffix, apostrophe-after space, spaced ellipses, space-before-punct, birleş tirici, Atarü rk'ün, OCR ÇA<".İDAŞ
+  assertEq(C6, 'tr-detached-2let-suffix', repairBrokenTokens('Proje si'), 'Projesi');
+  assertEq(C6, 'tr-apos-after-space-ascii', repairBrokenTokens("Atatürk' ün"), "Atatürk'ün");
+  assertEq(C6, 'tr-apos-after-space-curly', repairBrokenTokens('Atatürk’ ün'), 'Atatürk’ün');
+  assertEq(C6, 'tr-spaced-ellipsis', repairBrokenTokens('devam etti . . .'), 'devam etti...');
+  assertEq(C6, 'tr-space-before-comma', repairBrokenTokens('özellikleri ,'), 'özellikleri,');
+  assertEq(C6, 'tr-space-before-dot', repairBrokenTokens('6 .'), '6.');
+  assertEq(C6, 'tr-birles-tirici', repairBrokenTokens('birleş tirici'), 'birleştirici');
+  assertEq(C6, 'tr-ataru-rkun', repairBrokenTokens("Atarü rk'ün"), "Atarürk'ün");
+  assertEq(C6, 'tr-ocr-cagdas-norm', normalizeTurkishChars('ÇA<".İDAŞ'), 'ÇAĞDAŞ');
+  assertEq(C6, 'tr-ocr-cagdas-repair', repairBrokenTokens('ÇA<".İDAŞ TÜRKİYE'), 'ÇAĞDAŞ TÜRKİYE');
+
+  // 6F. isDecimalOrAbbreviation updates
+  assertEq(C6, 'abbr-ordinal-20', isDecimalOrAbbreviation('20.'), true);
+  assertEq(C6, 'abbr-year-1923-false', isDecimalOrAbbreviation('1923.'), false);
+  assertEq(C6, 'abbr-year-2024-false', isDecimalOrAbbreviation('2024.'), false);
+  assertEq(C6, 'abbr-age-true', isDecimalOrAbbreviation('a.g.e.'), true);
+  assertEq(C6, 'abbr-krs-true', isDecimalOrAbbreviation('krş.'), true);
+  assertEq(C6, 'abbr-tbmm-true', isDecimalOrAbbreviation('T.B.M.M.'), true);
+
+  // 6G. calculateOrp internal punctuation guard
+  const orpInternalCases = ['"a-b"', 'etmiştir:"Kemalist', '1911-1922', 'a/b', 'foo:bar', 'söz—eylem', '“1911-1922”,'];
+  orpInternalCases.forEach((w, idx) => {
+    const r = calculateOrp(w);
+    assertTrue(C6, `orp-internal-alnum-${idx}: ${w}`, /^[a-zA-Z0-9ğüşıöçĞÜŞİÖÇ]$/.test(r.center));
+    assertEq(C6, `orp-internal-reconstruct-${idx}: ${w}`, r.left + r.center + r.right, w);
+  });
+
+  // 6H. getPrevCurrentNextChapter unsorted chapters & wordIndex < chaps[0].wordIndex + OOB delay guard
+  const unsortedChapters = [
+    { title: 'Bölüm 2', group: '', wordIndex: 60, page: 30 },
+    { title: 'Giriş', group: '', wordIndex: 15, page: 10 },
+    { title: 'Bölüm 1', group: '', wordIndex: 35, page: 20 }
+  ];
+  const unsortedBook = { totalWords: 100, chapters: unsortedChapters };
+  const navBeforeFirst = getPrevCurrentNextChapter(5, unsortedBook);
+  assertEq(C6, 'nav-before-first-prev', navBeforeFirst.prev, null);
+  assertEq(C6, 'nav-before-first-cur', navBeforeFirst.current, null);
+  assertEq(C6, 'nav-before-first-next', navBeforeFirst.next.title, 'Giriş');
+
+  const navUnsortedMid = getPrevCurrentNextChapter(20, unsortedBook);
+  assertEq(C6, 'nav-unsorted-cur', navUnsortedMid.current.title, 'Giriş');
+  assertEq(C6, 'nav-unsorted-next', navUnsortedMid.next.title, 'Bölüm 1');
+  // Original array order must remain unmutated
+  assertEq(C6, 'nav-unsorted-nonmutating', unsortedChapters[0].title, 'Bölüm 2');
+
+  const delayWithOobChap = computeWordDelayMs({
+    word: 'bitti.',
+    index: 49,
+    totalWords: 50,
+    wpm: 500,
+    playBurstWordCount: 25,
+    chapters: [{ title: 'BadOOB', wordIndex: 999 }],
+    settings: { rampUp: true, dynamicLength: true, punctuationPause: true }
+  });
+  assertTrue(C6, 'delay-oob-chap-preserves-book-end-decel', delayWithOobChap >= 820);
+
+  // 6I. PDF TOC INDEX back-matter protection (prose "index" on page 15 must NOT hijack INDEX ... 600)
+  const indexBackMatterPages = [
+    {
+      pdfPageNum: 2,
+      lines: [
+        { text: 'İÇİNDEKİLER', y: 740, fontSize: 16 },
+        { text: 'Önsöz .......................... 5', y: 700, fontSize: 11 },
+        { text: 'Giriş .......................... 12', y: 680, fontSize: 11 },
+        { text: 'Bölüm 1: Yöntem ................ 20', y: 660, fontSize: 11 },
+        { text: 'INDEX .......................... 600', y: 640, fontSize: 11 }
+      ]
+    },
+    {
+      pdfPageNum: 5,
+      lines: [
+        { text: 'Önsöz', y: 720, fontSize: 14 },
+        { text: 'Bu kitabın önsözü burada yer alır ve temel bilgileri sunar.', y: 690, fontSize: 11 }
+      ]
+    },
+    {
+      pdfPageNum: 12,
+      lines: [
+        { text: 'Giriş', y: 720, fontSize: 14 },
+        { text: 'Giriş bölümünde temel kavramlar açıklanır ve okuyucu hazırlanır.', y: 690, fontSize: 11 }
+      ]
+    },
+    {
+      pdfPageNum: 15,
+      lines: [
+        { text: 'Bu sayfada index kavramı anlatılır ve dizin örnekleri verilir.', y: 700, fontSize: 11 }
+      ]
+    },
+    {
+      pdfPageNum: 20,
+      lines: [
+        { text: 'Bölüm 1: Yöntem', y: 720, fontSize: 14 },
+        { text: 'Yöntem bölümünde analiz basamakları ayrıntılı olarak anlatılmaktadır.', y: 690, fontSize: 11 }
+      ]
+    }
+  ];
+  const indexDoc = assemblePdfDocumentFromRawPages(indexBackMatterPages, [], { totalPages: 610 });
+  const indexChap = indexDoc.chapters.find(c => trLower(c.title) === 'index');
+  assertEq(C6, 'index-backmatter-not-hijacked-to-p15', indexChap, undefined);
+  const girisChap = indexDoc.chapters.find(c => c.title === 'Giriş');
+  assertTrue(C6, 'index-backmatter-giris-exists', Boolean(girisChap));
+  const navAtGiris = getPrevCurrentNextChapter(girisChap.wordIndex, {
+    totalWords: indexDoc.words.length,
+    chapters: indexDoc.chapters
+  });
+  assertTrue(C6, 'index-backmatter-next-not-hidden', Boolean(navAtGiris.next) && navAtGiris.next.title === 'Bölüm 1: Yöntem');
+
+  // Same check when page 600 actually exists: INDEX resolves to page 600 (after Bölüm 1), NEVER page 15
+  const indexWithP600 = assemblePdfDocumentFromRawPages(
+    [
+      ...indexBackMatterPages,
+      {
+        pdfPageNum: 600,
+        lines: [
+          { text: 'INDEX', y: 720, fontSize: 14 },
+          { text: 'Akademik kavram dizini burada listelenmektedir.', y: 690, fontSize: 11 }
+        ]
+      }
+    ],
+    [],
+    { totalPages: 610 }
+  );
+  const resolvedIndexP600 = indexWithP600.chapters.find(c => c.title === 'INDEX');
+  const resolvedB1P600 = indexWithP600.chapters.find(c => c.title === 'Bölüm 1: Yöntem');
+  assertTrue(C6, 'index-p600-exists', Boolean(resolvedIndexP600) && Boolean(resolvedB1P600));
+  assertTrue(C6, 'index-p600-after-bolum1', resolvedIndexP600.wordIndex > resolvedB1P600.wordIndex);
+
+  // 6J. ALL-CAPS group prefix + Title-Case split on a TOC line (with OCR ÇA<".İDAŞ)
+  const splitPrefixPages = [
+    {
+      pdfPageNum: 2,
+      lines: [
+        { text: 'İÇİNDEKİLER', y: 740, fontSize: 16 },
+        { text: 'PROJE 1', y: 710, fontSize: 12 },
+        { text: 'ÇA<".İDAŞ TÜRKİYE PROJESİ Bir Ömür Boyu Planlanan Devrim ........ 25', y: 690, fontSize: 11 },
+        { text: 'İkinci Adım ..................................................... 40', y: 670, fontSize: 11 }
+      ]
+    },
+    {
+      pdfPageNum: 25,
+      lines: [
+        { text: 'Bir Ömür Boyu Planlanan Devrim', y: 720, fontSize: 14 },
+        { text: 'Çağdaş Türkiye projesi uzun soluklu bir vizyonun sonucudur.', y: 690, fontSize: 11 }
+      ]
+    },
+    {
+      pdfPageNum: 40,
+      lines: [
+        { text: 'İkinci Adım', y: 720, fontSize: 14 },
+        { text: 'İkinci aşamada kurumsal dönüşüm hız kazanmıştır.', y: 690, fontSize: 11 }
+      ]
+    }
+  ];
+  const splitPrefixDoc = assemblePdfDocumentFromRawPages(splitPrefixPages, [], { totalPages: 80 });
+  const splitChap = splitPrefixDoc.chapters.find(c => c.title === 'Bir Ömür Boyu Planlanan Devrim');
+  assertTrue(C6, 'toc-allcaps-prefix-split-title', Boolean(splitChap));
+  assertEq(C6, 'toc-allcaps-prefix-split-group', splitChap ? splitChap.group : '', 'PROJE 1 · ÇAĞDAŞ TÜRKİYE PROJESİ');
+
+  return results;
+}

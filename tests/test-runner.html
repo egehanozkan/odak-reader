@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Odak — Otomatik Doğrulama Test Paketi</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #111113;
+      color: #f4f4f5;
+      margin: 0;
+      padding: 24px;
+    }
+    .container { max-width: 820px; margin: 0 auto; }
+    .summary {
+      padding: 20px;
+      border-radius: 14px;
+      border: 1px solid #27272a;
+      background: #18181b;
+      margin-bottom: 18px;
+    }
+    .badge-pass { color: #34d399; font-weight: 700; }
+    .badge-fail { color: #f87171; font-weight: 700; }
+    .cat-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: #1c1c20;
+      border: 1px solid #27272a;
+      margin-bottom: 8px;
+      font-size: 14px;
+    }
+    pre {
+      background: #09090b;
+      border: 1px solid #27272a;
+      padding: 12px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 12px;
+      color: #fca5a5;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Odak v1.0 — Otomatik Test Paketi</h1>
+    <div id="summary" class="summary">Testler çalıştırılıyor...</div>
+    <div id="categories"></div>
+    <div id="failures"></div>
+  </div>
+
+  <script type="module">
+    import { runAllTests } from './suite.js';
+
+    const results = runAllTests();
+    window.__TEST_RESULTS__ = results;
+
+    const summaryEl = document.getElementById('summary');
+    const statusClass = results.failed === 0 ? 'badge-pass' : 'badge-fail';
+    const statusText = results.failed === 0 ? 'TÜM TESTLER BAŞARILI' : `${results.failed} TEST BAŞARISIZ`;
+
+    summaryEl.innerHTML = `
+      <div class="${statusClass}" style="font-size: 20px; margin-bottom: 6px;">${statusText}</div>
+      <div>Toplam: <strong id="test-total">${results.total}</strong> | Geçen: <strong id="test-passed">${results.passed}</strong> | Kalan: <strong id="test-failed">${results.failed}</strong></div>
+    `;
+
+    const catEl = document.getElementById('categories');
+    Object.entries(results.categories).forEach(([cat, stats]) => {
+      const row = document.createElement('div');
+      row.className = 'cat-row';
+      const ok = stats.failed === 0;
+      row.innerHTML = `
+        <span>${cat}</span>
+        <span class="${ok ? 'badge-pass' : 'badge-fail'}">${stats.passed} / ${stats.total}</span>
+      `;
+      catEl.appendChild(row);
+    });
+
+    if (results.failures.length > 0) {
+      const failEl = document.getElementById('failures');
+      failEl.innerHTML = '<h3>İlk Hatalar</h3>';
+      const pre = document.createElement('pre');
+      pre.textContent = JSON.stringify(results.failures, null, 2);
+      failEl.appendChild(pre);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+# Test & feedback assets (personal screenshots & copyrighted PDFs)
+Feedback Photos/
+test-pdfs/
+*.pdf
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

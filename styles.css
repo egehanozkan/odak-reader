@@ -1,0 +1,223 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Lexend:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root {
+  --bg-color: #121214;
+  --card-bg: #1c1c20;
+  --card-border: #27272a;
+  --text-main: #f4f4f5;
+  --text-muted: #a1a1aa;
+  --accent: #f59e0b;
+  --orp-color: #f59e0b;
+  --orp-font-size: 46px;
+  --font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+
+body.theme-slate {
+  --bg-color: #121214;
+  --card-bg: #1c1c20;
+  --card-border: #27272a;
+  --text-main: #f4f4f5;
+  --text-muted: #a1a1aa;
+}
+
+body.theme-sepia {
+  --bg-color: #f7f1e5;
+  --card-bg: #ece3d2;
+  --card-border: #ded0ba;
+  --text-main: #33261d;
+  --text-muted: #7a6655;
+}
+
+body.theme-sage {
+  --bg-color: #151d18;
+  --card-bg: #1f2b23;
+  --card-border: #2b3a30;
+  --text-main: #ecf3ed;
+  --text-muted: #879a8e;
+}
+
+body.theme-oled {
+  --bg-color: #000000;
+  --card-bg: #0e0e10;
+  --card-border: #1a1a1d;
+  --text-main: #e4e4e7;
+  --text-muted: #71717a;
+}
+
+body.theme-light {
+  --bg-color: #f8fafc;
+  --card-bg: #ffffff;
+  --card-border: #e2e8f0;
+  --text-main: #0f172a;
+  --text-muted: #64748b;
+}
+
+body.theme-navy {
+  --bg-color: #0b1324;
+  --card-bg: #131f38;
+  --card-border: #1e3054;
+  --text-main: #e8f0fe;
+  --text-muted: #8ba3c7;
+}
+
+body.theme-espresso {
+  --bg-color: #1a1412;
+  --card-bg: #261d1a;
+  --card-border: #382b26;
+  --text-main: #f5ebe6;
+  --text-muted: #a8948a;
+}
+
+body {
+  background-color: var(--bg-color);
+  color: var(--text-main);
+  font-family: var(--font-family);
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.font-sans-mode { font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif !important; }
+.font-lexend-mode { font-family: 'Lexend', system-ui, sans-serif !important; }
+.font-serif-mode { font-family: 'Newsreader', Georgia, serif !important; }
+.font-mono-mode { font-family: 'JetBrains Mono', monospace !important; }
+
+/* Blue light warm filter overlay */
+#warm-tint-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-color: rgba(255, 170, 50, 0.12);
+  mix-blend-mode: multiply;
+  z-index: 9999;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+#warm-tint-overlay.active {
+  opacity: 1;
+}
+
+/* Range slider */
+input[type=range] {
+  -webkit-appearance: none;
+  background: transparent;
+}
+input[type=range]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(120, 120, 128, 0.24);
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  height: 20px;
+  width: 20px;
+  border-radius: 50%;
+  background: var(--text-main);
+  cursor: pointer;
+  margin-top: -8px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+  transition: transform 0.1s ease;
+}
+input[type=range]::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+/* Fixed ORP Symmetrical Display */
+.orp-container {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  line-height: 1.15;
+  font-size: var(--orp-font-size);
+}
+.orp-left {
+  flex: 1;
+  text-align: right;
+  white-space: pre;
+}
+.orp-center {
+  color: var(--orp-color);
+  font-weight: 700;
+  text-align: center;
+  min-width: 0;
+  padding: 0;
+  white-space: pre;
+}
+.orp-right {
+  flex: 1;
+  text-align: left;
+  white-space: pre;
+}
+
+.reticle-line {
+  width: 2px;
+  height: 16px;
+  background-color: var(--orp-color);
+  border-radius: 1px;
+  opacity: 0.85;
+}
+
+.view-container {
+  transition: opacity 0.2s ease-in-out;
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 16px);
+}
+
+.custom-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(120, 120, 128, 0.3);
+  border-radius: 4px;
+}
+
+/* High-contrast ORP active ring across both light & dark themes */
+.orp-color-btn.orp-active {
+  outline: 2px solid var(--text-main);
+  outline-offset: 2px;
+  transform: scale(1.1);
+}
+
+/* Subtle chapter tick markers along progress track */
+.chapter-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background-color: var(--orp-color);
+  opacity: 0.65;
+  transform: translateX(-1px);
+}
+
+@keyframes bookmarkPop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.35) rotate(-8deg); }
+  75% { transform: scale(0.92) rotate(4deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+.bookmark-saved-anim {
+  animation: bookmarkPop 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  color: var(--orp-color) !important;
+  border-color: var(--orp-color) !important;
+}
+
+@keyframes subtleHeartbeat {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.045); }
+}
+.heartbeat-bubble {
+  animation: subtleHeartbeat 2s ease-in-out infinite;
+}
+
+.clean-countdown-badge {
+  animation: popIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes popIn {
+  0% { transform: scale(0.7); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
