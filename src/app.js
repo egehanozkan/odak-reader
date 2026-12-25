@@ -770,38 +770,59 @@ function updateProgressAndSkipUI() {
 
   if (elements.pausedContextSentence) {
     if (!AppState.isPlaying && !AppState.showingHeadingCard && AppState.pausedContext && AppState.words.length > 0) {
-      const sStart = findSentenceStartIndex(AppState.words, index, (AppState.activeBook && AppState.activeBook.chapters) || []);
+      const chaps = (AppState.activeBook && AppState.activeBook.chapters) || [];
+      const chapBoundaries = new Set(chaps.map(c => c.wordIndex));
+
+      let sStart = index;
+      const minStart = Math.max(0, index - 200);
+      while (sStart > minStart) {
+        if (chapBoundaries.has(sStart)) break;
+        const prevW = AppState.words[sStart - 1];
+        if (/[.!?…][”"’')]*$/.test(prevW) && !isDecimalOrAbbreviation(prevW)) break;
+        sStart--;
+      }
+
       let sEnd = Math.max(sStart, index);
-      const maxLook = Math.min(AppState.words.length - 1, Math.max(sStart + 38, index + 12));
+      const maxLook = Math.min(AppState.words.length - 1, Math.max(sStart + 200, index + 200));
       while (sEnd < maxLook) {
         const w = AppState.words[sEnd];
+        if (chapBoundaries.has(sEnd + 1)) break;
         if (/[.!?…][”"’')]*$/.test(w) && !isDecimalOrAbbreviation(w)) break;
         sEnd++;
       }
-      const winStart = Math.max(sStart, index - 7);
-      const winEnd = Math.min(sEnd, index + 9);
-      const trimmedStart = winStart > sStart;
-      const trimmedEnd = winEnd < sEnd;
+
+      const trimmedStart = sStart > 0 && !chapBoundaries.has(sStart) && !( /[.!?…][”"’')]*$/.test(AppState.words[sStart - 1]) && !isDecimalOrAbbreviation(AppState.words[sStart - 1]) );
+      const trimmedEnd = sEnd < AppState.words.length - 1 && !chapBoundaries.has(sEnd + 1) && !( /[.!?…][”"’')]*$/.test(AppState.words[sEnd]) && !isDecimalOrAbbreviation(AppState.words[sEnd]) );
 
       const htmlParts = [];
-      for (let wIdx = winStart; wIdx <= winEnd; wIdx++) {
+      for (let wIdx = sStart; wIdx <= sEnd; wIdx++) {
         const wEsc = escapeHtml(AppState.words[wIdx]);
         if (wIdx === index) {
-          htmlParts.push(`<span class="text-[var(--orp-color)] font-semibold not-italic underline underline-offset-2">${wEsc}</span>`);
+          htmlParts.push(`<span data-paused-active="true" class="text-[var(--orp-color)] font-semibold not-italic underline underline-offset-2">${wEsc}</span>`);
         } else {
           htmlParts.push(wEsc);
         }
       }
 
-      const firstRaw = AppState.words[winStart] || '';
-      const lastRaw = AppState.words[winEnd] || '';
+      const firstRaw = AppState.words[sStart] || '';
+      const lastRaw = AppState.words[sEnd] || '';
       const startsWithQuote = !trimmedStart && /^[“"«]/.test(firstRaw);
       const endsWithQuote = !trimmedEnd && /[”"»]$/.test(lastRaw);
       const prefix = (startsWithQuote ? '' : '“') + (trimmedStart ? '…' : '');
       const suffix = (trimmedEnd ? '…' : '') + (endsWithQuote ? '' : '”');
 
-      elements.pausedContextSentence.innerHTML = `${prefix}${htmlParts.join(' ')}${suffix}`;
-      elements.pausedContextSentence.classList.remove('hidden');
+      const box = elements.pausedContextSentence;
+      box.innerHTML = `${prefix}${htmlParts.join(' ')}${suffix}`;
+      box.classList.remove('hidden');
+
+      if (box.scrollHeight > box.clientHeight) {
+        const activeSpan = box.querySelector('[data-paused-active="true"]');
+        if (activeSpan) {
+          box.scrollTop = Math.max(0, activeSpan.offsetTop - box.clientHeight / 2 + activeSpan.offsetHeight / 2);
+        }
+      } else {
+        box.scrollTop = 0;
+      }
     } else {
       elements.pausedContextSentence.classList.add('hidden');
     }
@@ -1691,6 +1712,11 @@ function initEventListeners() {
   elements.btnOpenFulltext.addEventListener('click', openFullTextModal);
   elements.btnCloseFulltext.addEventListener('click', closeFullTextModal);
   elements.btnSaveBookmark.addEventListener('click', saveCurrentSentenceAsBookmark);
+
+  if (elements.pausedContextSentence) {
+    elements.pausedContextSentence.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+    elements.pausedContextSentence.addEventListener('touchmove', (e) => e.stopPropagation(), { passive: true });
+  }
 
   elements.readerEtaBadge.addEventListener('click', () => {
     AppState.etaMode = AppState.etaMode === 'chapter' ? 'book' : 'chapter';
