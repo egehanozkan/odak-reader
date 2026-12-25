@@ -1284,7 +1284,11 @@ function openFullTextModal() {
   if (!AppState.activeBook || !AppState.words.length) return;
   elements.fulltextTitle.textContent = AppState.activeBook.title || 'Metin';
   elements.fulltextModal.classList.remove('hidden');
-  fullTextRenderer.renderWindow(AppState.words, AppState.currentIndex);
+  fullTextRenderer.renderWindow(AppState.words, AppState.currentIndex, {
+    chapters: AppState.activeBook.chapters || [],
+    pageBreakIndices: AppState.activeBook.pageBreakIndices || [],
+    bookTitle: AppState.activeBook.title || ''
+  });
 }
 
 function closeFullTextModal() {

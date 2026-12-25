@@ -1,7 +1,9 @@
 /**
  * Chunked / Windowed Virtual Full-Text Modal Renderer
  * Renders chunks of 600 words on demand around the active word index so
- * even 100,000+ word PDFs open instantaneously without freezing the browser.
+ * even 100,000+ word PDFs open instantaneously without freezing the browser,
+ * while formatting chapters, group labels, subtle page breaks, and readable paragraphs
+ * like a clean Word / e-book document.
  */
 
 export const FULLTEXT_CHUNK_SIZE = 600;
@@ -14,20 +16,137 @@ export function createVirtualFullTextRenderer({
   let activeObserver = null;
   let currentWords = [];
   let activeWordIndex = 0;
+  let chapterMap = new Map();
+  let pageBreakMap = new Map();
+  let docTitle = '';
   let loadedStartChunk = 0;
   let loadedEndChunk = 0;
   let totalChunks = 0;
+
+  function buildMetaMaps(meta = {}) {
+    chapterMap = new Map();
+    pageBreakMap = new Map();
+    docTitle = meta.bookTitle ? String(meta.bookTitle).trim() : '';
+
+    const chapters = Array.isArray(meta.chapters) ? meta.chapters : [];
+    let lastShownGroup = '';
+    chapters.forEach(ch => {
+      if (!ch || typeof ch.wordIndex !== 'number') return;
+      const wIdx = ch.wordIndex;
+      const title = String(ch.title || '').trim();
+      const group = String(ch.group || '').trim();
+      if (!title) return;
+
+      const list = chapterMap.get(wIdx) || [];
+      if (!list.some(item => item.title === title)) {
+        const showGroup = Boolean(group && group !== title && group !== lastShownGroup);
+        if (group) lastShownGroup = group;
+        list.push({ title, group: showGroup ? group : '', page: ch.page || null });
+        chapterMap.set(wIdx, list);
+      }
+    });
+
+    const pbs = Array.isArray(meta.pageBreakIndices) ? meta.pageBreakIndices : [];
+    if (pbs.length > 1) {
+      pbs.forEach(pb => {
+        if (pb && typeof pb.wordIndex === 'number' && pb.pageNumber) {
+          pageBreakMap.set(pb.wordIndex, pb.pageNumber);
+        }
+      });
+    }
+  }
 
   function buildChunkElement(chunkIdx) {
     const start = chunkIdx * FULLTEXT_CHUNK_SIZE;
     const end = Math.min(currentWords.length, start + FULLTEXT_CHUNK_SIZE);
 
     const wrapper = document.createElement('div');
-    wrapper.className = 'flex flex-wrap gap-x-0.5 gap-y-1.5 leading-8 mb-2';
+    wrapper.className = 'space-y-1 mb-2';
     wrapper.dataset.chunkIndex = String(chunkIdx);
 
     const frag = document.createDocumentFragment();
+    let currentPara = null;
+    let paraWordCount = 0;
+
+    function flushPara() {
+      if (currentPara) {
+        frag.appendChild(currentPara);
+        currentPara = null;
+        paraWordCount = 0;
+      }
+    }
+
+    if (chunkIdx === 0 && docTitle) {
+      const titleBox = document.createElement('div');
+      titleBox.className = 'pb-3 mb-4 border-b border-[var(--card-border)]';
+      const titleText = document.createElement('div');
+      titleText.className = 'text-base sm:text-lg font-bold tracking-tight text-[var(--text-main)]';
+      titleText.textContent = docTitle;
+      titleBox.appendChild(titleText);
+      frag.appendChild(titleBox);
+    }
+
+    const sentenceEndRx = /[.!?…][”"’')]*$/;
+
     for (let idx = start; idx < end; idx++) {
+      if (chapterMap.has(idx)) {
+        flushPara();
+        const chList = chapterMap.get(idx);
+        chList.forEach(ch => {
+          const chBlock = document.createElement('div');
+          chBlock.dataset.wordIdx = String(idx);
+          chBlock.className = 'mt-5 mb-2.5 pt-3 border-t border-[var(--card-border)]/70 cursor-pointer group';
+
+          if (ch.group) {
+            const grpEl = document.createElement('div');
+            grpEl.className = 'text-[10px] font-bold uppercase tracking-wider text-[var(--orp-color)] mb-0.5';
+            grpEl.textContent = ch.group;
+            chBlock.appendChild(grpEl);
+          }
+
+          const row = document.createElement('div');
+          row.className = 'flex items-baseline justify-between gap-3';
+
+          const headingEl = document.createElement('div');
+          headingEl.className = 'text-sm sm:text-base font-bold text-[var(--text-main)] group-hover:text-[var(--orp-color)] transition leading-snug';
+          headingEl.textContent = ch.title;
+          row.appendChild(headingEl);
+
+          if (ch.page) {
+            const pgEl = document.createElement('span');
+            pgEl.className = 'text-[10px] font-mono text-[var(--text-muted)] shrink-0';
+            pgEl.textContent = `s. ${ch.page}`;
+            row.appendChild(pgEl);
+          }
+
+          chBlock.appendChild(row);
+          frag.appendChild(chBlock);
+        });
+      } else if (idx > 0 && pageBreakMap.has(idx) && sentenceEndRx.test(currentWords[idx - 1] || '')) {
+        flushPara();
+        const pgDivider = document.createElement('div');
+        pgDivider.className = 'my-2.5 flex items-center gap-2 text-[10px] font-mono text-[var(--text-muted)]/60 select-none';
+        const lineL = document.createElement('span');
+        lineL.className = 'flex-1 h-px bg-[var(--card-border)]/50';
+        const lbl = document.createElement('span');
+        lbl.textContent = `Sayfa ${pageBreakMap.get(idx)}`;
+        const lineR = document.createElement('span');
+        lineR.className = 'flex-1 h-px bg-[var(--card-border)]/50';
+        pgDivider.appendChild(lineL);
+        pgDivider.appendChild(lbl);
+        pgDivider.appendChild(lineR);
+        frag.appendChild(pgDivider);
+      }
+
+      if (!currentPara) {
+        currentPara = document.createElement('p');
+        currentPara.className = 'mb-3.5 leading-7 text-[15px] text-[var(--text-main)]';
+      }
+
+      if (paraWordCount > 0) {
+        currentPara.appendChild(document.createTextNode(' '));
+      }
+
       const span = document.createElement('span');
       span.textContent = currentWords[idx];
       span.dataset.wordIdx = String(idx);
@@ -36,10 +155,16 @@ export function createVirtualFullTextRenderer({
         'cursor-pointer hover:underline rounded transition ' +
         (isCurrent
           ? 'bg-[var(--orp-color)]/20 text-[var(--orp-color)] ring-1 ring-[var(--orp-color)]/50 font-semibold px-1.5 py-0.5'
-          : 'px-0.5 py-0.5 hover:bg-neutral-800/40 text-[var(--text-main)]');
-      frag.appendChild(span);
+          : 'px-0.5 py-0.5 hover:bg-neutral-500/15 text-[var(--text-main)]');
+      currentPara.appendChild(span);
+      paraWordCount++;
+
+      if (paraWordCount >= 45 && sentenceEndRx.test(currentWords[idx] || '') && idx + 1 < end) {
+        flushPara();
+      }
     }
 
+    flushPara();
     wrapper.appendChild(frag);
     return wrapper;
   }
@@ -51,10 +176,11 @@ export function createVirtualFullTextRenderer({
     }
   }
 
-  function renderWindow(words, currentIndex) {
+  function renderWindow(words, currentIndex, meta = {}) {
     disconnectObserver();
     currentWords = words || [];
     activeWordIndex = Math.max(0, Math.min(Math.max(0, currentWords.length - 1), currentIndex || 0));
+    buildMetaMaps(meta);
     containerEl.innerHTML = '';
 
     if (currentWords.length === 0) return;
@@ -116,9 +242,9 @@ export function createVirtualFullTextRenderer({
     topSentinel.addEventListener('click', prependEarlierChunk);
     bottomSentinel.addEventListener('click', appendNextChunk);
 
-    // Event delegation for fast click handling across thousands of words
+    // Event delegation for fast click handling across thousands of words and headings
     chunksHost.addEventListener('click', (e) => {
-      const target = e.target;
+      const target = e.target && e.target.closest ? e.target.closest('[data-word-idx]') : e.target;
       if (target && target.dataset && target.dataset.wordIdx !== undefined) {
         const idx = parseInt(target.dataset.wordIdx, 10);
         if (!Number.isNaN(idx) && onWordSelect) {
@@ -151,7 +277,7 @@ export function createVirtualFullTextRenderer({
     }
 
     setTimeout(() => {
-      const activeSpan = chunksHost.querySelector(`[data-word-idx="${activeWordIndex}"]`);
+      const activeSpan = chunksHost.querySelector(`span[data-word-idx="${activeWordIndex}"]`);
       if (activeSpan) {
         activeSpan.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
