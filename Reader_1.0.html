@@ -721,8 +721,11 @@ input[type=range]::-webkit-slider-thumb:hover {
               <span>Metin</span>
             </button>
 
-            <button id="btn-save-bookmark" class="p-1.5 rounded-full bg-[var(--card-bg)]/60 border border-[var(--card-border)] hover:border-[var(--orp-color)] text-[var(--text-muted)] hover:text-[var(--orp-color)] transition" title="Bu Cümleyi Kaydet">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"></path></svg>
+            <button id="btn-save-bookmark" class="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[var(--card-bg)]/60 border border-[var(--card-border)] hover:border-[var(--orp-color)] text-[var(--text-muted)] hover:text-[var(--orp-color)] transition" title="Bu Cümleyi Kaydet">
+              <span id="bookmark-icon-wrap" class="inline-flex items-center">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"></path></svg>
+              </span>
+              <span id="bookmark-status-label" class="text-[10px] font-medium">Kaydedilmedi</span>
             </button>
           </div>
 
@@ -5066,6 +5069,8 @@ const elements = {
   btnOpenToc: document.getElementById('btn-open-toc'),
   btnOpenFulltext: document.getElementById('btn-open-fulltext'),
   btnSaveBookmark: document.getElementById('btn-save-bookmark'),
+  bookmarkIconWrap: document.getElementById('bookmark-icon-wrap'),
+  bookmarkStatusLabel: document.getElementById('bookmark-status-label'),
   btnReaderSettingsTrigger: document.getElementById('btn-reader-settings-trigger'),
   readerStage: document.getElementById('reader-stage'),
   cleanCountdown: document.getElementById('clean-countdown'),
@@ -5377,10 +5382,15 @@ function renderLibrary() {
 
     card.innerHTML = `
       <div class="flex items-start justify-between">
-        <div class="flex-1 pr-2">
-          <div class="flex items-center gap-1.5">
+        <div class="flex-1 min-w-0 pr-2">
+          <div class="card-title-row flex items-center gap-1.5">
             ${book.isEphemeral ? '<span class="text-[10px] text-amber-400" title="Gizli / Yalnızca Bellekte">🔒</span>' : ''}
             <h3 class="text-sm font-semibold text-[var(--text-main)] truncate">${escapeHtml(book.title || 'Adsız metin')}</h3>
+          </div>
+          <div class="card-rename-row hidden mt-1 flex items-center gap-1.5">
+            <input type="text" class="rename-book-input flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-[var(--bg-color)] border border-[var(--card-border)] focus:border-[var(--orp-color)] text-xs text-[var(--text-main)] focus:outline-none" value="${escapeHtml(book.title || '')}" />
+            <button type="button" class="btn-rename-save px-2.5 py-1 rounded-lg bg-[var(--orp-color)] text-black text-[10px] font-semibold shrink-0">Kaydet</button>
+            <button type="button" class="btn-rename-cancel px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)] shrink-0">İptal</button>
           </div>
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[11px] text-[var(--text-muted)]">
             <span>${book.totalWords.toLocaleString('tr-TR')} kelime</span>
@@ -5390,18 +5400,94 @@ function renderLibrary() {
           </div>
           ${isOutdatedParser ? '<div class="mt-1 text-[10px] text-[var(--text-muted)] opacity-80">Eski sürümle işlendi · daha temiz sonuç için yeniden yükleyin</div>' : ''}
         </div>
-        <button class="btn-delete-book p-1.5 text-neutral-600 hover:text-red-400 transition" title="Sil" data-id="${book.id}">
-          <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-        </button>
+        <div class="flex items-center gap-0.5 shrink-0">
+          <button type="button" class="btn-rename-book p-1.5 text-neutral-500 hover:text-[var(--text-main)] transition" title="İsmi Düzenle" data-id="${book.id}">
+            <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+          </button>
+          <button type="button" class="btn-delete-book p-1.5 text-neutral-600 hover:text-red-400 transition" title="Sil" data-id="${book.id}">
+            <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+          </button>
+        </div>
       </div>
       <div class="w-full h-1 bg-neutral-900 rounded-full mt-3 overflow-hidden">
         <div class="h-full bg-[var(--text-main)] rounded-full opacity-60" style="width: ${percent}%;"></div>
       </div>
     `;
 
+    const titleRow = card.querySelector('.card-title-row');
+    const renameRow = card.querySelector('.card-rename-row');
+    const renameInput = card.querySelector('.rename-book-input');
+    const btnRenameSave = card.querySelector('.btn-rename-save');
+    const btnRenameCancel = card.querySelector('.btn-rename-cancel');
+
+    const closeRenameUI = () => {
+      renameRow.classList.add('hidden');
+      titleRow.classList.remove('hidden');
+    };
+
+    const commitRename = () => {
+      const nextTitle = (renameInput.value || '').trim();
+      if (!nextTitle) {
+        showToast('Metin adı boş bırakılamaz.', '⚠️', 2200);
+        renameInput.focus();
+        return;
+      }
+      if (isDuplicateBookTitle(nextTitle, book.id)) {
+        showToast('Bu isimde başka bir metin zaten mevcut.', '⚠️', 2500);
+        renameInput.focus();
+        return;
+      }
+      if (nextTitle !== book.title) {
+        book.title = nextTitle;
+        let bmUpdated = false;
+        AppState.bookmarks.forEach(bm => {
+          if (bm.bookId === book.id) {
+            bm.bookTitle = nextTitle;
+            bmUpdated = true;
+          }
+        });
+        void bookStore.persistBooksNow(AppState.books);
+        if (bmUpdated) {
+          void bookStore.persistBookmarksNow(AppState.bookmarks);
+          renderBookmarks();
+        }
+        showToast('Metin adı güncellendi', '✏️', 2000);
+      }
+      renderLibrary();
+    };
+
     card.addEventListener('click', (e) => {
-      if (e.target.closest('.btn-delete-book')) return;
+      if (e.target.closest('.btn-delete-book, .btn-rename-book, .card-rename-row')) return;
       openReader(book, null, false, false);
+    });
+
+    card.querySelector('.btn-rename-book').addEventListener('click', (e) => {
+      e.stopPropagation();
+      titleRow.classList.add('hidden');
+      renameRow.classList.remove('hidden');
+      renameInput.value = book.title || '';
+      renameInput.focus();
+      renameInput.select();
+    });
+
+    btnRenameSave.addEventListener('click', (e) => {
+      e.stopPropagation();
+      commitRename();
+    });
+
+    btnRenameCancel.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeRenameUI();
+    });
+
+    renameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commitRename();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeRenameUI();
+      }
     });
 
     card.querySelector('.btn-delete-book').addEventListener('click', (e) => {
@@ -5484,11 +5570,59 @@ function renderBookmarks() {
   });
 }
 
+function isDuplicateBookTitle(candidateTitle, excludeBookId = null) {
+  const norm = trLower(String(candidateTitle || '').trim());
+  if (!norm) return false;
+  return AppState.books.some(b => b.id !== excludeBookId && trLower(String(b.title || '').trim()) === norm);
+}
+
+function findBookmarkForCurrentSentence() {
+  const book = AppState.activeBook;
+  if (!book || !AppState.words || AppState.words.length === 0) return { startIdx: 0, existing: null };
+  const startIdx = findSentenceStartIndex(AppState.words, AppState.currentIndex, book.chapters || []);
+  const existing = AppState.bookmarks.find(bm => bm.bookId === book.id && bm.wordIndex === startIdx) || null;
+  return { startIdx, existing };
+}
+
+function updateBookmarkButtonUI() {
+  const btn = elements.btnSaveBookmark;
+  if (!btn) return;
+  const { existing } = findBookmarkForCurrentSentence();
+  const isSaved = Boolean(existing);
+
+  if (elements.bookmarkIconWrap) {
+    elements.bookmarkIconWrap.innerHTML = isSaved
+      ? `<svg class="w-3.5 h-3.5 text-[var(--orp-color)]" fill="currentColor" viewBox="0 0 20 20"><path d="M5 4a2 2 0 012-2h6a2 2 0 012 2v14l-5-2.5L5 18V4z"></path></svg>`
+      : `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"></path></svg>`;
+  }
+  if (elements.bookmarkStatusLabel) {
+    elements.bookmarkStatusLabel.textContent = isSaved ? 'Kaydedildi' : 'Kaydedilmedi';
+  }
+  if (isSaved) {
+    btn.classList.add('border-[var(--orp-color)]/60', 'bg-[var(--orp-color)]/10', 'text-[var(--orp-color)]');
+    btn.classList.remove('border-[var(--card-border)]', 'text-[var(--text-muted)]');
+    btn.title = 'Kayıttan Kaldır';
+  } else {
+    btn.classList.remove('border-[var(--orp-color)]/60', 'bg-[var(--orp-color)]/10', 'text-[var(--orp-color)]');
+    btn.classList.add('border-[var(--card-border)]', 'text-[var(--text-muted)]');
+    btn.title = 'Bu Cümleyi Kaydet';
+  }
+}
+
 function saveCurrentSentenceAsBookmark() {
   const book = AppState.activeBook;
   if (!book || !AppState.words || AppState.words.length === 0) return;
 
-  const startIdx = findSentenceStartIndex(AppState.words, AppState.currentIndex, book.chapters || []);
+  const { startIdx, existing } = findBookmarkForCurrentSentence();
+  if (existing) {
+    AppState.bookmarks = AppState.bookmarks.filter(bm => bm.id !== existing.id);
+    void bookStore.persistBookmarksNow(AppState.bookmarks);
+    updateBookmarkButtonUI();
+    renderBookmarks();
+    showToast('Cümle kaydı kaldırıldı', '🔖', 1800);
+    return;
+  }
+
   let endIdx = Math.max(startIdx, AppState.currentIndex);
   const maxLookahead = Math.min(AppState.words.length - 1, startIdx + 120);
   let reachedSentenceEnd = false;
@@ -5521,19 +5655,17 @@ function saveCurrentSentenceAsBookmark() {
 
   AppState.bookmarks.unshift(newBm);
   void bookStore.persistBookmarksNow(AppState.bookmarks);
+  updateBookmarkButtonUI();
+  renderBookmarks();
 
   const btn = elements.btnSaveBookmark;
   if (btn) {
     btn.classList.remove('bookmark-saved-anim');
     void btn.offsetWidth;
     btn.classList.add('bookmark-saved-anim');
-    const origHtml = btn.innerHTML;
-    btn.innerHTML = `<svg class="w-3.5 h-3.5 text-[var(--orp-color)]" fill="currentColor" viewBox="0 0 20 20"><path d="M5 4a2 2 0 012-2h6a2 2 0 012 2v14l-5-2.5L5 18V4z"></path></svg>`;
-    setTimeout(() => {
-      btn.classList.remove('bookmark-saved-anim');
-      btn.innerHTML = origHtml;
-    }, 900);
+    setTimeout(() => btn.classList.remove('bookmark-saved-anim'), 500);
   }
+  showToast('Cümle Alıntılar sekmesine kaydedildi', '🔖', 2000);
 }
 
 function renderChapterTicks(book, totalWords) {
@@ -5698,6 +5830,7 @@ function updateProgressAndSkipUI() {
     }
   }
 
+  updateBookmarkButtonUI();
   updateEtaDisplay();
 }
 
@@ -6496,6 +6629,12 @@ function initEventListeners() {
     if (!content) {
       if (!isFromUploadedFile && elements.inputContent) elements.inputContent.focus();
       showToast('Lütfen önce bir metin yapıştırın veya dosya yükleyin.', '⚠️', 2500);
+      return;
+    }
+
+    if (isDuplicateBookTitle(title)) {
+      if (elements.inputTitle) elements.inputTitle.focus();
+      showToast('Bu isimde bir metin zaten mevcut. Lütfen farklı bir ad girin.', '⚠️', 3000);
       return;
     }
 

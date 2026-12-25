@@ -494,8 +494,11 @@
               <span>Metin</span>
             </button>
 
-            <button id="btn-save-bookmark" class="p-1.5 rounded-full bg-[var(--card-bg)]/60 border border-[var(--card-border)] hover:border-[var(--orp-color)] text-[var(--text-muted)] hover:text-[var(--orp-color)] transition" title="Bu Cümleyi Kaydet">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"></path></svg>
+            <button id="btn-save-bookmark" class="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[var(--card-bg)]/60 border border-[var(--card-border)] hover:border-[var(--orp-color)] text-[var(--text-muted)] hover:text-[var(--orp-color)] transition" title="Bu Cümleyi Kaydet">
+              <span id="bookmark-icon-wrap" class="inline-flex items-center">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"></path></svg>
+              </span>
+              <span id="bookmark-status-label" class="text-[10px] font-medium">Kaydedilmedi</span>
             </button>
           </div>
 
