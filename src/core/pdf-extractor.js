@@ -782,6 +782,28 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
   const pdfPageToWordIdx = new Map();
   const pageRecords = [];
   let detectedOpeningHeading = null;
+  const autoNoTocChapters = [];
+  let seenFirstProsePage = false;
+  let detectedBackNotesChapter = false;
+
+  // Pre-check if document has later prose pages (so cover/translator half-titles <= p.4 can be skipped safely)
+  const hasLaterProsePage = rawPages.some(p =>
+    p.pdfPageNum >= 5 &&
+    p.pdfPageNum <= 15 &&
+    (p.lines || []).map(l => l.text || '').join(' ').split(/\s+/).filter(Boolean).length >= 30
+  );
+  // Pre-check if back-matter has consecutive endnote pages starting with [1], [2], ...
+  const endnoteStartPages = new Set();
+  if (tocEntries.length === 0 && totalPages >= 15) {
+    const tailNotePages = rawPages.filter(p =>
+      p.pdfPageNum >= Math.floor(totalPages * 0.75) &&
+      p.lines && p.lines.length > 0 &&
+      /^\[\d+\](?:\s|$)/.test((p.lines[0].text || '').trim())
+    );
+    if (tailNotePages.length >= 2) {
+      tailNotePages.forEach(p => endnoteStartPages.add(p.pdfPageNum));
+    }
+  }
 
   for (let idx = 0; idx < rawPages.length; idx++) {
     const p = rawPages[idx];
@@ -790,6 +812,18 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
     if (p.isToc) continue;
     if (smartPdfClean && isCoverOrFrontMatterJunkPage(p.lines, i, lastTocPdfPage)) {
       continue;
+    }
+    if (
+      smartPdfClean &&
+      tocEntries.length === 0 &&
+      hasLaterProsePage &&
+      !seenFirstProsePage &&
+      i <= 4
+    ) {
+      const preWords = (p.lines || []).map(l => l.text || '').join(' ').split(/\s+/).filter(Boolean).length;
+      if (preWords <= 15) {
+        continue;
+      }
     }
 
     let printedPageNum = null;
@@ -1000,20 +1034,58 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
       if (
         smartPdfClean &&
         tocEntries.length === 0 &&
-        !detectedOpeningHeading &&
-        i <= 5 &&
-        curLineObj.fontSize >= effectiveBodyFs * 1.35 &&
-        /^(?:başlangıç|önsöz|ön söz|sunuş|giriş|prolog|prologue)$/i.test(trLower(curTrim))
+        i <= 15 &&
+        filteredLineObjs.length >= 3
       ) {
-        detectedOpeningHeading = {
-          title: curTrim,
+        const isExplicitKeywordHeading =
+          lPtr <= 4 &&
+          curLineObj.fontSize >= effectiveBodyFs * 1.25 &&
+          /^(?:başlangıç|önsöz|ön söz|sunuş|giriş|prolog|prologue)$/i.test(trLower(curTrim));
+        const isOpeningSectionHeading =
+          lPtr === 0 &&
+          i >= 5 &&
+          i <= 12 &&
+          totalPages >= 15 &&
+          curTrim.length >= 3 &&
+          curTrim.length <= 45 &&
+          !/[.!?…]$/.test(curTrim) &&
+          (curLineObj.fontSize >= effectiveBodyFs * 1.15 ||
+            /üzerine$/i.test(trLower(curTrim)) ||
+            (/^[A-ZĞÜŞİÖÇ"“]/.test(curTrim) && curTrim.split(/\s+/).length <= 4));
+
+        if (isExplicitKeywordHeading || isOpeningSectionHeading) {
+          const dupTitle = autoNoTocChapters.some(ch => trLower(ch.title) === trLower(curTrim));
+          if (!dupTitle) {
+            const newAutoChap = {
+              title: curTrim,
+              group: '',
+              page: displayPageNum,
+              wordIndex: null
+            };
+            if (!detectedOpeningHeading) detectedOpeningHeading = newAutoChap;
+            autoNoTocChapters.push(newAutoChap);
+            pendingHeadingMatches.push({ entry: newAutoChap, lineOffset: keptBodyLines.length });
+            lPtr++;
+            continue;
+          }
+        }
+      }
+      if (
+        smartPdfClean &&
+        tocEntries.length === 0 &&
+        !detectedBackNotesChapter &&
+        endnoteStartPages.has(i) &&
+        lPtr === 0
+      ) {
+        detectedBackNotesChapter = true;
+        const closingEntry = {
+          title: 'Kapanış · Notlar',
           group: '',
           page: displayPageNum,
           wordIndex: null
         };
-        pendingHeadingMatches.push({ entry: detectedOpeningHeading, lineOffset: keptBodyLines.length });
-        lPtr++;
-        continue;
+        autoNoTocChapters.push(closingEntry);
+        pendingHeadingMatches.push({ entry: closingEntry, lineOffset: keptBodyLines.length });
       }
       if (isDecorativeLabelLine(curTrim)) {
         const lblMatch = curTrim.match(/^(?:pro\s*je|proje)\s*(\d+)$/i);
@@ -1147,6 +1219,9 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
 
     for (let pt = 0; pt < pageTokens.length; pt++) {
       allFinalWords.push(pageTokens[pt]);
+    }
+    if (pageTokens.length >= 25) {
+      seenFirstProsePage = true;
     }
 
     const endWordIdx = allFinalWords.length;
@@ -1345,8 +1420,10 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
   filteredChapters.sort((a, b) => (a.wordIndex - b.wordIndex) || (a._tocOrder - b._tocOrder));
   const finalChapters = filteredChapters.map(({ _tocOrder, ...rest }) => rest);
 
-  if (finalChapters.length === 0 && detectedOpeningHeading && detectedOpeningHeading.wordIndex !== null) {
-    finalChapters.push(detectedOpeningHeading);
+  if (finalChapters.length === 0 && autoNoTocChapters.length > 0) {
+    autoNoTocChapters
+      .filter(ch => ch.wordIndex !== null)
+      .forEach(ch => finalChapters.push(ch));
   }
 
   return {

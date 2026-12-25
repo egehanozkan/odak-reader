@@ -122,20 +122,36 @@ export function createVirtualFullTextRenderer({
           chBlock.appendChild(row);
           frag.appendChild(chBlock);
         });
-      } else if (idx > 0 && pageBreakMap.has(idx) && sentenceEndRx.test(currentWords[idx - 1] || '')) {
-        flushPara();
-        const pgDivider = document.createElement('div');
-        pgDivider.className = 'my-2.5 flex items-center gap-2 text-[10px] font-mono text-[var(--text-muted)]/60 select-none';
-        const lineL = document.createElement('span');
-        lineL.className = 'flex-1 h-px bg-[var(--card-border)]/50';
-        const lbl = document.createElement('span');
-        lbl.textContent = `Sayfa ${pageBreakMap.get(idx)}`;
-        const lineR = document.createElement('span');
-        lineR.className = 'flex-1 h-px bg-[var(--card-border)]/50';
-        pgDivider.appendChild(lineL);
-        pgDivider.appendChild(lbl);
-        pgDivider.appendChild(lineR);
-        frag.appendChild(pgDivider);
+      } else if (idx > 0 && pageBreakMap.has(idx)) {
+        const pgNum = pageBreakMap.get(idx);
+        if (sentenceEndRx.test(currentWords[idx - 1] || '')) {
+          flushPara();
+          const pgDivider = document.createElement('div');
+          pgDivider.className = 'my-2.5 flex items-center gap-2 text-[10px] font-mono text-[var(--text-muted)]/60 select-none';
+          const lineL = document.createElement('span');
+          lineL.className = 'flex-1 h-px bg-[var(--card-border)]/50';
+          const lbl = document.createElement('span');
+          lbl.textContent = `Sayfa ${pgNum}`;
+          const lineR = document.createElement('span');
+          lineR.className = 'flex-1 h-px bg-[var(--card-border)]/50';
+          pgDivider.appendChild(lineL);
+          pgDivider.appendChild(lbl);
+          pgDivider.appendChild(lineR);
+          frag.appendChild(pgDivider);
+        } else {
+          if (!currentPara) {
+            currentPara = document.createElement('p');
+            currentPara.className = 'mb-3.5 leading-7 text-[15px] text-[var(--text-main)]';
+          }
+          if (paraWordCount > 0) {
+            currentPara.appendChild(document.createTextNode(' '));
+          }
+          const inlinePg = document.createElement('span');
+          inlinePg.className = 'inline-block mx-1 px-1.5 py-0.5 rounded bg-[var(--card-bg)] border border-[var(--card-border)] text-[9px] font-mono text-[var(--text-muted)] align-middle select-none';
+          inlinePg.textContent = `s. ${pgNum}`;
+          currentPara.appendChild(inlinePg);
+          paraWordCount++;
+        }
       }
 
       if (!currentPara) {

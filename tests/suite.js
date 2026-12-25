@@ -1318,5 +1318,62 @@ export function runAllTests() {
   assertEq(C6, 'slash-toc-chap1-title', slashDoc.chapters[1].title, 'Kuzey’in Ormanlarında');
   assertEq(C6, 'slash-toc-bulleted-header-removed', slashDoc.finalText.includes('Seçme Hikâyeler'), false);
 
+  // Opening preface ("Satranç" Üzerine), main title (Satranç), and back-matter endnotes (Kapanış · Notlar)
+  const satranc2Pages = [
+    { pdfPageNum: 2, lines: [{ text: 'MODERN KLASİKLER', y: 700, fontSize: 12 }, { text: 'STEFAN ZWEIG', y: 650, fontSize: 18 }] },
+    { pdfPageNum: 3, lines: [{ text: 'Ahmet Cemal', y: 500, fontSize: 12 }] },
+    {
+      pdfPageNum: 5,
+      medianFontSize: 10,
+      lines: [
+        { text: '"Satranç" Üzerine', y: 720, fontSize: 12 },
+        { text: 'Satranç Avusturyalı yazar Zweig tarafından yazılmış önemli bir eserdir.', y: 690, fontSize: 10 },
+        { text: 'Bu metin psikolojik analiz gücünü temel alarak ilerler ve derinleşir.', y: 670, fontSize: 10 },
+        { text: 'Avrupa edebiyatında çok özel bir yere sahip olduğu kabul edilmektedir.', y: 650, fontSize: 10 },
+        { text: 'Yazarın son dönem eserleri arasında en çok okunanlardan biridir.', y: 630, fontSize: 10 }
+      ]
+    },
+    {
+      pdfPageNum: 9,
+      medianFontSize: 10,
+      lines: [
+        { text: 'Satranç', y: 720, fontSize: 14 },
+        { text: "Gece yarısı New York'tan Buenos Aires'e hareket edecek olan gemi hazırdı.", y: 690, fontSize: 10 },
+        { text: 'Yolcular güvertede kalabalık oluşturmuş, orkestra ise durmadan çalıyordu.', y: 670, fontSize: 10 }
+      ]
+    },
+    {
+      pdfPageNum: 81,
+      medianFontSize: 10,
+      lines: [
+        { text: 'Bir acemiye göre bu bey, aslında alışılmadık ölçüde yetenekli.', y: 690, fontSize: 10 }
+      ]
+    },
+    {
+      pdfPageNum: 82,
+      medianFontSize: 10,
+      lines: [
+        { text: '[1]', y: 720, fontSize: 10 },
+        { text: 'Fizyonomi: Yüz özelliklerinden kişiliği okuyabilme sanatı. (ç.n.)', y: 700, fontSize: 10 },
+        { text: '18. ve 19. yüzyıllarda Avrupa çevresinde çok yaygındı.', y: 680, fontSize: 10 }
+      ]
+    },
+    {
+      pdfPageNum: 83,
+      medianFontSize: 10,
+      lines: [
+        { text: '[2]', y: 720, fontSize: 10 },
+        { text: 'Franz Josef Gall: Alman doktor ve araştırmacı. (ç.n.)', y: 700, fontSize: 10 },
+        { text: 'Kafatası öğretisi üzerine çalışmalar yürütmüştür.', y: 680, fontSize: 10 }
+      ]
+    }
+  ];
+  const s2Doc = assemblePdfDocumentFromRawPages(satranc2Pages, [], { totalPages: 88 });
+  assertEq(C6, 'satranc2-chap-count', s2Doc.chapters.length, 3);
+  assertEq(C6, 'satranc2-chap0', s2Doc.chapters[0].title, '"Satranç" Üzerine');
+  assertEq(C6, 'satranc2-chap1', s2Doc.chapters[1].title, 'Satranç');
+  assertEq(C6, 'satranc2-chap2', s2Doc.chapters[2].title, 'Kapanış · Notlar');
+  assertEq(C6, 'satranc2-chap1-starts-gece', s2Doc.words[s2Doc.chapters[1].wordIndex], 'Gece');
+
   return results;
 }
