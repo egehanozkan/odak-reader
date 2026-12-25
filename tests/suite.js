@@ -1249,5 +1249,33 @@ export function runAllTests() {
   assertEq(C6, 'stray-ocr-no-M', strayDoc.words.includes('M'), false);
   assertTrue(C6, 'stray-ocr-keeps-ve-and-1923', strayDoc.words.includes('ve') && strayDoc.words.includes('1923.'));
 
+  // Small-font translator/subtitle line must NEVER pop title or skip first body sentence
+  const satrancOpeningPages = [
+    {
+      pdfPageNum: 1,
+      medianFontSize: 14.4,
+      lines: [
+        { text: 'Stefan Zweig', y: 753, fontSize: 18 },
+        { text: 'SATRANÇ', y: 678, fontSize: 24 },
+        { text: 'Almanca Aslından Çeviren: Ayça Sabuncuoğlu', y: 606, fontSize: 12 },
+        { text: 'Başlangıç', y: 567, fontSize: 24 },
+        { text: "Geceyarısı New York'tan kalkıp Buenos Aires'e gidecek olan", y: 425, fontSize: 14.4 },
+        { text: 'büyük yolcu vapurunda, son saatin alışılmış telaşı yaşanıyordu.', y: 404, fontSize: 14.4 }
+      ]
+    },
+    {
+      pdfPageNum: 2,
+      medianFontSize: 14.4,
+      lines: [
+        { text: 'Bu genç dünya şampiyonunu anımsadım o an ve çevreme baktım.', y: 750, fontSize: 14.4 },
+        { text: 'Bir yıl kadar önce beklenmedik bir çıkış yapan Czentovic konuşuluyordu.', y: 720, fontSize: 14.4 }
+      ]
+    }
+  ];
+  const satrancDoc = assemblePdfDocumentFromRawPages(satrancOpeningPages, [], { totalPages: 59 });
+  assertTrue(C6, 'opening-title-kept', satrancDoc.finalText.includes('SATRANÇ'));
+  assertTrue(C6, 'opening-first-line-kept', satrancDoc.finalText.includes("Geceyarısı New York'tan kalkıp Buenos Aires'e gidecek olan"));
+  assertTrue(C6, 'opening-translator-kept', satrancDoc.finalText.includes('Ayça Sabuncuoğlu'));
+
   return results;
 }

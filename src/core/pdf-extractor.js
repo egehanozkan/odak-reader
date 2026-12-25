@@ -232,7 +232,7 @@ export function isPhotoCaptionText(lineObj, medianFontSize, bodyLeftX, bodyWidth
   }
 
   if (medianFontSize > 0 && lineObj.fontSize > 0) {
-    const captionFsRatio = pageHasImages ? 0.91 : 0.88;
+    const captionFsRatio = pageHasImages ? 0.91 : 0.78;
     if (lineObj.fontSize < medianFontSize * captionFsRatio) {
       return true;
     }
@@ -868,16 +868,26 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
       }
 
       if (skipCaptionContinuation > 0) {
-        skipCaptionContinuation--;
-        if (line.length < 95 && !/[.!?]$/.test(line)) {
-          continue;
+        if (effectiveBodyFs > 0 && lineObj.fontSize >= effectiveBodyFs * 0.94) {
+          skipCaptionContinuation = 0;
+        } else {
+          skipCaptionContinuation--;
+          if (line.length < 95 && !/[.!?]$/.test(line)) {
+            continue;
+          }
         }
       }
 
       if (smartPdfClean && isPhotoCaptionText(lineObj, effectiveBodyFs, p.bodyLeftX, p.bodyWidth, p.pageHasImages)) {
-        if (filteredLineObjs.length > 0 && filteredLineObjs[filteredLineObjs.length - 1].text.length < 95) {
-          const prevAdded = filteredLineObjs[filteredLineObjs.length - 1].text;
-          if (!/[.!?]$/.test(prevAdded) || /(yılında|günlerinde|sırasında|birlikte|hatırası|önünde|kongresi|cephesi)/i.test(prevAdded)) {
+        if (filteredLineObjs.length > 0) {
+          const prevObj = filteredLineObjs[filteredLineObjs.length - 1];
+          const prevAdded = prevObj.text;
+          const prevIsSmallCaption = effectiveBodyFs > 0 && prevObj.fontSize > 0 && prevObj.fontSize < effectiveBodyFs * 0.94;
+          if (
+            prevIsSmallCaption &&
+            prevAdded.length < 95 &&
+            (!/[.!?]$/.test(prevAdded) || /(yılında|günlerinde|sırasında|birlikte|hatırası|önünde|kongresi|cephesi)/i.test(prevAdded))
+          ) {
             filteredLineObjs.pop();
           }
         }
