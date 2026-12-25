@@ -1855,8 +1855,10 @@ function initEventListeners() {
 
     AppState.books.unshift(newBook);
     void bookStore.persistBooksNow(AppState.books).then(res => {
-      if (res && res.quotaExceeded) {
+      if (res.quotaExceeded) {
         showToast('Depolama alanı doldu! Lütfen eski metinleri silin.', '⚠️', 4500);
+      } else if (!res.saved) {
+        showToast('Metin kaydedilemedi. Bu sekmeyi kapatırsanız kaybolur.', '⚠️', 6000);
       }
     });
 
@@ -2093,8 +2095,7 @@ function initEventListeners() {
   elements.btnConfirmDeleteYes.addEventListener('click', () => {
     AppState.books = [];
     AppState.bookmarks = [];
-    void bookStore.persistBooksNow(AppState.books);
-    void bookStore.persistBookmarksNow(AppState.bookmarks);
+    void bookStore.clearBooksAndBookmarks();
     renderLibrary();
     elements.resetConfirmBox.classList.add('hidden');
     elements.btnClearData.classList.remove('hidden');
@@ -2184,6 +2185,9 @@ async function initApp() {
 
   initEventListeners();
   renderLibrary();
+  if (loaded.loadFailed) {
+    showToast('Kayıtlı kitaplık şu anda okunamıyor. Kayıtlarınız silinmedi, lütfen sayfayı yenileyin.', '⚠️', 10000);
+  }
 }
 
 if (document.readyState === 'loading') {
