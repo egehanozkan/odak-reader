@@ -162,6 +162,22 @@ input[type=range]::-webkit-slider-thumb:hover {
   opacity: 0.85;
 }
 
+.paused-context-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(161, 161, 170, 0.35) transparent;
+}
+.paused-context-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.paused-context-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.paused-context-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(161, 161, 170, 0.35);
+  border-radius: 9999px;
+}
+}
+
 .view-container {
   transition: opacity 0.2s ease-in-out;
 }

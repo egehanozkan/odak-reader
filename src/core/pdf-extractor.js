@@ -186,8 +186,8 @@ export function isPublisherOrBioPage(pageText, linesOrPageNum, maybePageNum) {
 
   if (strongCount >= 1 && totalCount >= 2) return true;
   const isAuthorBioWithBiblio =
-    lower.includes('doğdu') &&
-    (lower.includes('yayımlanmış eserleri') || lower.includes('eserleri şunlardır') || lower.includes('ilk ve orta öğrenimini'));
+    /(?:doğdu|doğmuş|doğmuştur)/.test(lower) &&
+    /(?:yayımlanmış eserleri|eserleri şunlardır|ilk ve orta öğrenimini|mezun olmuştur|tahsilini|tercüme eseri|başlıca romanları)/.test(lower);
   if (isAuthorBioWithBiblio && pageNum <= 10) return true;
   const wordCount = (pageText || '').trim().split(/\s+/).filter(Boolean).length;
   return totalCount >= 3 && wordCount < 320;
@@ -794,6 +794,7 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
 
     let printedPageNum = null;
     const lines = p.lines || [];
+    const effectiveBodyFs = globalBodyFontSize > 0 ? globalBodyFontSize : (p.medianFontSize || 10);
     if (lines.length > 0) {
       const firstLine = lines[0].text.trim();
       const lastLine = lines[lines.length - 1].text.trim();
@@ -801,6 +802,13 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
         printedPageNum = parseInt(lastLine, 10);
       } else if (/^\d{1,4}$/.test(firstLine)) {
         printedPageNum = parseInt(firstLine, 10);
+      } else if (lines.length >= 2 && lines[0].fontSize < effectiveBodyFs * 0.95) {
+        const hdrMatch =
+          firstLine.match(/^(\d{1,4})\s*[•|·\-–—]\s*\S/) ||
+          firstLine.match(/\S\s*[•|·\-–—]\s*(\d{1,4})$/);
+        if (hdrMatch) {
+          printedPageNum = parseInt(hdrMatch[1], 10);
+        }
       }
     }
     const displayPageNum = printedPageNum || i;
@@ -817,7 +825,6 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
       }
     }
 
-    const effectiveBodyFs = globalBodyFontSize > 0 ? globalBodyFontSize : (p.medianFontSize || 10);
     const pageSpanY = Math.max(100, (p.maxY || 800) - (p.minY || 0));
     const filteredLineObjs = [];
     const rawHeadingLinesOnPage = [];
@@ -848,10 +855,16 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
         }
       }
 
-      // Drop confirmed running header/footer unless it is a TOC heading on its expected page
+      // Drop confirmed running header/footer OR small-font "<num> • <title>" running header
       if (smartPdfClean && (lineIdx === firstNonNumIdx || lineIdx === lastNonNumIdx)) {
         const candNorm = normalizeHeaderCandidate(line);
+        const isBulletedPageHeader =
+          lines.length >= 3 &&
+          (lineIdx === 0 || lineIdx === lines.length - 1) &&
+          lineObj.fontSize < effectiveBodyFs * 0.95 &&
+          /^(?:\d{1,4}\s*[•|·\-–—]\s*\S.+|\S.+\s*[•|·\-–—]\s*\d{1,4})$/.test(line);
         const isRunning =
+          isBulletedPageHeader ||
           (lineIdx === firstNonNumIdx && candNorm && runningTopHeaders.has(candNorm)) ||
           (lineIdx === lastNonNumIdx && candNorm && runningBottomFooters.has(candNorm));
         if (isRunning) {

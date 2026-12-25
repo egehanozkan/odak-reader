@@ -306,5 +306,5 @@ export function buildShareText(bookTitle, wpm, elapsedSec, inviteUrl = 'https://
   const mins = Math.floor(elapsedSec / 60);
   const secs = elapsedSec % 60;
   const durationLabel = mins > 0 ? `${mins} dakikada` : `${secs} saniyede`;
-  return `Odak uygulamasıyla "${safeTitle}" ${wpm} WPM hızla ${durationLabel} bitirdim! Hızlı okumayı sen de dene: ${inviteUrl}`;
+  return `Odak uygulamasıyla "${safeTitle}" metnini ${wpm} WPM hızla ${durationLabel} bitirdim! Hızlı okumayı sen de dene: ${inviteUrl}`;
 }

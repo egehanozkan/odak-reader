@@ -1279,5 +1279,44 @@ export function runAllTests() {
   assertTrue(C6, 'opening-baslangic-heading-detected', satrancDoc.chapters.length === 1 && satrancDoc.chapters[0].title === 'Başlangıç');
   assertEq(C6, 'opening-baslangic-points-to-first-story-word', satrancDoc.words[satrancDoc.chapters[0].wordIndex], 'Geceyarısı');
 
+  // Slash-separated TOC + bulleted running headers + single-quote separation
+  assertEq(C6, 'single-quote-split-tamamdir', repairBrokenTokens("gücendirici'Tamamdır'sözünü"), "gücendirici 'Tamamdır' sözünü");
+  const slashTocPages = [
+    {
+      pdfPageNum: 4,
+      lines: [
+        { text: 'İÇİNDEKİLER', y: 520, fontSize: 12 },
+        { text: 'Önsöz / 9', y: 493, fontSize: 9 },
+        { text: '·', y: 467, fontSize: 15 },
+        { text: 'Kuzey’in Ormanlarında / 13', y: 441, fontSize: 9 }
+      ]
+    },
+    {
+      pdfPageNum: 5,
+      lines: [
+        { text: 'ÖN SÖZ', y: 510, fontSize: 10 },
+        { text: 'Asıl adı John Griffith Chaney olan yazar burada tanıtılır.', y: 486, fontSize: 9 }
+      ]
+    },
+    {
+      pdfPageNum: 8,
+      lines: [
+        { text: 'KUZEY’İN ORMANLARINDA', y: 310, fontSize: 20 }
+      ]
+    },
+    {
+      pdfPageNum: 9,
+      lines: [
+        { text: '16 • Jack London\'dan Seçme Hikâyeler', y: 548, fontSize: 8 },
+        { text: 'Kuzeyin soğuk tundralarına doğru yolculuk başlamıştı.', y: 496, fontSize: 10 },
+        { text: 'Ormanın derinliklerinde sessizlik hakimdi.', y: 470, fontSize: 10 }
+      ]
+    }
+  ];
+  const slashDoc = assemblePdfDocumentFromRawPages(slashTocPages, [], { totalPages: 20 });
+  assertEq(C6, 'slash-toc-chap-count', slashDoc.chapters.length, 2);
+  assertEq(C6, 'slash-toc-chap1-title', slashDoc.chapters[1].title, 'Kuzey’in Ormanlarında');
+  assertEq(C6, 'slash-toc-bulleted-header-removed', slashDoc.finalText.includes('Seçme Hikâyeler'), false);
+
   return results;
 }

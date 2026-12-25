@@ -715,6 +715,11 @@ function findBookmarkForCurrentSentence() {
 function updateBookmarkButtonUI() {
   const btn = elements.btnSaveBookmark;
   if (!btn) return;
+  if (AppState.activeBook && AppState.activeBook.isEphemeral) {
+    btn.classList.add('hidden');
+    return;
+  }
+  btn.classList.remove('hidden');
   const { existing } = findBookmarkForCurrentSentence();
   const isSaved = Boolean(existing);
 
@@ -740,6 +745,10 @@ function updateBookmarkButtonUI() {
 function saveCurrentSentenceAsBookmark() {
   const book = AppState.activeBook;
   if (!book || !AppState.words || AppState.words.length === 0) return;
+  if (book.isEphemeral) {
+    showToast('Gizli belgelerde cümle kaydedilemez.', '🔒', 2000);
+    return;
+  }
 
   const { startIdx, existing } = findBookmarkForCurrentSentence();
   if (existing) {
@@ -1078,15 +1087,16 @@ function updateReaderDisplay() {
   const index = AppState.currentIndex;
   const currentWord = AppState.words[index] || '';
 
-  const basePx = parseInt(AppState.fontSize, 10) || 46;
-  if (currentWord.length > 13) {
-    const scaled = Math.max(24, Math.round(basePx * (13 / currentWord.length)));
-    elements.orpDisplay.style.fontSize = `${scaled}px`;
-  } else {
-    elements.orpDisplay.style.fontSize = AppState.fontSize;
-  }
-
   const { left, center, right } = calculateOrp(currentWord);
+  const basePx = parseInt(AppState.fontSize, 10) || 46;
+  const containerW = (elements.orpDisplay.parentElement && elements.orpDisplay.parentElement.clientWidth) || 350;
+  const halfWidth = Math.max(110, (containerW / 2) - 18);
+  const maxHalfChars = Math.max(left.length, right.length, 1);
+  const maxSafeForHalf = Math.floor(halfWidth / (maxHalfChars * 0.68));
+  const maxSafeForTotal = Math.floor((halfWidth * 2) / (Math.max(currentWord.length, 1) * 0.65));
+  const finalPx = Math.max(18, Math.min(basePx, maxSafeForHalf, maxSafeForTotal));
+  elements.orpDisplay.style.fontSize = `${finalPx}px`;
+
   elements.orpLeft.textContent = left;
   elements.orpCenter.textContent = center;
   elements.orpRight.textContent = right;
@@ -1409,9 +1419,12 @@ function showCompletionModal() {
   const standardSec = (wordsForSavings / 200) * 60;
   const savedSec = Math.max(0, standardSec - elapsedSec);
   const savedMins = (savedSec / 60).toFixed(1);
-  elements.completionSaved.textContent = `Normal okumaya kıyasla ~${savedMins} dk kazandınız ⚡`;
+  elements.completionSaved.textContent = savedSec < 6
+    ? 'Hızlı okuma tamamlandı ⚡'
+    : `Normal okumaya kıyasla ~${savedMins} dk kazandınız ⚡`;
 
-  const shareText = buildShareText(book.title, effectiveAvgWpm, elapsedSec);
+  const shareTitle = book.isEphemeral ? 'Gizli Belge' : book.title;
+  const shareText = buildShareText(shareTitle, effectiveAvgWpm, elapsedSec);
   elements.shareCopyText.dataset.rawShare = shareText;
   elements.shareCopyText.textContent = `"${shareText}"`;
 
@@ -1749,8 +1762,20 @@ function initEventListeners() {
     elements.btnClearUploadedFile.addEventListener('click', clearUploadedFileUI);
   }
 
+  if (elements.inputIsEphemeral && elements.btnAddSave) {
+    elements.inputIsEphemeral.addEventListener('change', () => {
+      elements.btnAddSave.textContent = elements.inputIsEphemeral.checked ? 'Gizli Oku (Kaydetme)' : 'Kaydet ve Oku';
+    });
+  }
+
   elements.btnAddSave.addEventListener('click', () => {
-    const title = elements.inputTitle.value.trim() || 'Adsız metin';
+    const rawTitle = elements.inputTitle ? elements.inputTitle.value : '';
+    if (rawTitle.length > 0 && rawTitle.trim().length === 0) {
+      if (elements.inputTitle) elements.inputTitle.focus();
+      showToast('Başlık yalnızca boşluklardan oluşamaz.', '⚠️', 2500);
+      return;
+    }
+    const title = rawTitle.trim() || 'Adsız metin';
     const isFromUploadedFile = Boolean(AppState.uploadedFileContent);
     let content = (AppState.uploadedFileContent || elements.inputContent.value || '').trim();
 
@@ -1838,6 +1863,7 @@ function initEventListeners() {
     elements.inputTitle.value = '';
     elements.inputContent.value = '';
     elements.inputIsEphemeral.checked = false;
+    if (elements.btnAddSave) elements.btnAddSave.textContent = 'Kaydet ve Oku';
     clearUploadedFileUI();
 
     openReader(newBook, 0, false, false);
@@ -1851,8 +1877,34 @@ function initEventListeners() {
   elements.btnSaveBookmark.addEventListener('click', saveCurrentSentenceAsBookmark);
 
   if (elements.pausedContextSentence) {
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let wasDragged = false;
+    const markStart = (pt) => {
+      dragStartX = pt.clientX;
+      dragStartY = pt.clientY;
+      wasDragged = false;
+    };
+    const markMove = (pt) => {
+      if (Math.hypot(pt.clientX - dragStartX, pt.clientY - dragStartY) > 6) {
+        wasDragged = true;
+      }
+    };
+    elements.pausedContextSentence.addEventListener('pointerdown', (e) => markStart(e), { passive: true });
+    elements.pausedContextSentence.addEventListener('pointermove', (e) => markMove(e), { passive: true });
+    elements.pausedContextSentence.addEventListener('touchstart', (e) => { if (e.touches[0]) markStart(e.touches[0]); }, { passive: true });
+    elements.pausedContextSentence.addEventListener('touchmove', (e) => {
+      if (e.touches[0]) markMove(e.touches[0]);
+      e.stopPropagation();
+    }, { passive: true });
+    elements.pausedContextSentence.addEventListener('click', (e) => {
+      if (wasDragged) {
+        e.stopPropagation();
+        e.preventDefault();
+        wasDragged = false;
+      }
+    });
     elements.pausedContextSentence.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
-    elements.pausedContextSentence.addEventListener('touchmove', (e) => e.stopPropagation(), { passive: true });
   }
 
   elements.readerEtaBadge.addEventListener('click', () => {

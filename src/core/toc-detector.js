@@ -66,6 +66,23 @@ export function parseTocLineEntry(lineObj, totalPages = 1000, allowTrailingWitho
     }
   }
 
+  // 1b. Slash or pipe separated TOC line (e.g. "Önsöz / 9", "Kuzey’in Ormanlarında / 13")
+  const slashMatch = trimmed.match(/^(.{2,}?)\s*[\/|]\s*([1-9]\d{0,3})\s*$/);
+  if (slashMatch) {
+    const rawLeft = slashMatch[1].trim();
+    const title = cleanTocTitleText(rawLeft);
+    const page = parseInt(slashMatch[2], 10);
+    if (
+      !/^\d+$/.test(rawLeft) &&
+      title.length >= 2 &&
+      page > 0 &&
+      page <= maxAllowedPage &&
+      !isLikelyYearNotPage(page, totalPages)
+    ) {
+      return { title, page, kind: 'slash' };
+    }
+  }
+
   // 2. Geometric right-aligned integer page number captured from PDF X-coordinates
   if (lineObj.rightNumber && lineObj.leftTitle) {
     const cleanedTitle = cleanTocTitleText(lineObj.leftTitle);
@@ -125,7 +142,7 @@ export function isTocPage(lines, pageNum, totalPages = 1000, tocBlockEnded = fal
     const parsed = parseTocLineEntry(l, totalPages, false);
     if (parsed) {
       parsedEntries.push(parsed);
-      if (parsed.kind === 'dotted') dottedCount++;
+      if (parsed.kind === 'dotted' || parsed.kind === 'slash') dottedCount++;
       if (parsed.kind === 'geometric') {
         geometricRightCount++;
         if (typeof parsed.rightX === 'number') rightXs.push(parsed.rightX);

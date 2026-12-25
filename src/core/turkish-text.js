@@ -770,6 +770,7 @@ export function repairBrokenTokens(rawText, opts = {}) {
   s = s.replace(/(:)([“"«])([a-zA-ZğüşıöçĞÜŞİÖÇ])/g, '$1 $2$3');
   s = s.replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ0-9.,;!?])([“«])([a-zA-ZğüşıöçĞÜŞİÖÇ])/g, '$1 $2$3');
   s = separateGluedStraightQuotes(s);
+  s = s.replace(/([a-zğüşıöç])'([A-ZĞÜŞİÖÇ][a-zğüşıöç]{1,})'([a-zğüşıöç]+)/g, "$1 '$2' $3");
   s = s.replace(/([:;])([A-ZĞÜŞİÖÇ])\s+([a-zğüşıöç]{2,})/g, '$1 $2$3');
   s = s.replace(/([a-zğüşıöç]{2,}[.!?…])([A-ZĞÜŞİÖÇ][a-zğüşıöç]+)/g, '$1 $2');
 
@@ -843,6 +844,15 @@ export function cleanTocTitleText(rawTitle, opts = {}) {
   if (pageLabelRx.test(s)) {
     s = s.replace(pageLabelRx, '');
     strippedLeaderOrLabel = true;
+  }
+
+  const slashPageRx = /^(.{2,}?)\s*[\/|]\s*\d{1,4}\s*$/;
+  if (!strippedLeaderOrLabel && slashPageRx.test(s)) {
+    const m = s.match(slashPageRx);
+    if (m && !/^\d+$/.test(m[1].trim())) {
+      s = m[1].trim();
+      strippedLeaderOrLabel = true;
+    }
   }
 
   if (!strippedLeaderOrLabel) {

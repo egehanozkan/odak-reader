@@ -27,7 +27,7 @@
   <div class="w-full max-w-md min-h-screen flex flex-col relative overflow-hidden border-x border-neutral-900/60">
 
     <!-- Toast Notification Banner -->
-    <div id="app-toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 w-auto max-w-[calc(100%-2rem)] px-4 py-2.5 rounded-xl bg-neutral-900/95 border border-neutral-700 text-xs text-white shadow-2xl flex items-center gap-2 pointer-events-none transition-opacity">
+    <div id="app-toast" class="hidden fixed top-24 left-1/2 -translate-x-1/2 z-50 w-auto max-w-[calc(100%-2rem)] px-4 py-2.5 rounded-xl bg-neutral-900/95 border border-neutral-700 text-xs text-white shadow-2xl flex items-center gap-2 pointer-events-none transition-opacity">
       <span id="toast-icon">ℹ️</span>
       <span id="toast-msg" class="flex-1 text-[11px] font-medium leading-snug">Bildirim</span>
     </div>
@@ -563,7 +563,7 @@
           <div id="reticle-bottom" class="reticle-line mt-5 transition-opacity duration-200"></div>
 
           <!-- Paused Sentence Context Preview (Strictly hidden while playing; out-of-flow for 0px ORP jump) -->
-          <div id="paused-context-sentence" class="absolute top-full left-1/2 -translate-x-1/2 w-full mt-4 px-4 max-w-sm max-h-28 overflow-y-auto overscroll-contain text-center text-xs font-serif-mode italic text-[var(--text-muted)] opacity-85 leading-relaxed pointer-events-auto"></div>
+          <div id="paused-context-sentence" class="paused-context-scroll absolute top-full left-1/2 -translate-x-1/2 w-full mt-4 px-4 py-1 max-w-sm max-h-28 overflow-y-auto overscroll-contain text-center text-xs font-serif-mode italic text-[var(--text-muted)] opacity-85 leading-relaxed pointer-events-auto"></div>
         </div>
 
         <!-- MODE B: FULL HEADING / CHAPTER TITLE CARD -->

@@ -181,6 +181,22 @@ input[type=range]::-webkit-slider-thumb:hover {
   opacity: 0.85;
 }
 
+.paused-context-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(161, 161, 170, 0.35) transparent;
+}
+.paused-context-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.paused-context-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.paused-context-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(161, 161, 170, 0.35);
+  border-radius: 9999px;
+}
+}
+
 .view-container {
   transition: opacity 0.2s ease-in-out;
 }
@@ -254,7 +270,7 @@ input[type=range]::-webkit-slider-thumb:hover {
   <div class="w-full max-w-md min-h-screen flex flex-col relative overflow-hidden border-x border-neutral-900/60">
 
     <!-- Toast Notification Banner -->
-    <div id="app-toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 w-auto max-w-[calc(100%-2rem)] px-4 py-2.5 rounded-xl bg-neutral-900/95 border border-neutral-700 text-xs text-white shadow-2xl flex items-center gap-2 pointer-events-none transition-opacity">
+    <div id="app-toast" class="hidden fixed top-24 left-1/2 -translate-x-1/2 z-50 w-auto max-w-[calc(100%-2rem)] px-4 py-2.5 rounded-xl bg-neutral-900/95 border border-neutral-700 text-xs text-white shadow-2xl flex items-center gap-2 pointer-events-none transition-opacity">
       <span id="toast-icon">ℹ️</span>
       <span id="toast-msg" class="flex-1 text-[11px] font-medium leading-snug">Bildirim</span>
     </div>
@@ -790,7 +806,7 @@ input[type=range]::-webkit-slider-thumb:hover {
           <div id="reticle-bottom" class="reticle-line mt-5 transition-opacity duration-200"></div>
 
           <!-- Paused Sentence Context Preview (Strictly hidden while playing; out-of-flow for 0px ORP jump) -->
-          <div id="paused-context-sentence" class="absolute top-full left-1/2 -translate-x-1/2 w-full mt-4 px-4 max-w-sm max-h-28 overflow-y-auto overscroll-contain text-center text-xs font-serif-mode italic text-[var(--text-muted)] opacity-85 leading-relaxed pointer-events-auto"></div>
+          <div id="paused-context-sentence" class="paused-context-scroll absolute top-full left-1/2 -translate-x-1/2 w-full mt-4 px-4 py-1 max-w-sm max-h-28 overflow-y-auto overscroll-contain text-center text-xs font-serif-mode italic text-[var(--text-muted)] opacity-85 leading-relaxed pointer-events-auto"></div>
         </div>
 
         <!-- MODE B: FULL HEADING / CHAPTER TITLE CARD -->
@@ -1928,6 +1944,7 @@ function repairBrokenTokens(rawText, opts = {}) {
   s = s.replace(/(:)([“"«])([a-zA-ZğüşıöçĞÜŞİÖÇ])/g, '$1 $2$3');
   s = s.replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ0-9.,;!?])([“«])([a-zA-ZğüşıöçĞÜŞİÖÇ])/g, '$1 $2$3');
   s = separateGluedStraightQuotes(s);
+  s = s.replace(/([a-zğüşıöç])'([A-ZĞÜŞİÖÇ][a-zğüşıöç]{1,})'([a-zğüşıöç]+)/g, "$1 '$2' $3");
   s = s.replace(/([:;])([A-ZĞÜŞİÖÇ])\s+([a-zğüşıöç]{2,})/g, '$1 $2$3');
   s = s.replace(/([a-zğüşıöç]{2,}[.!?…])([A-ZĞÜŞİÖÇ][a-zğüşıöç]+)/g, '$1 $2');
 
@@ -2001,6 +2018,15 @@ function cleanTocTitleText(rawTitle, opts = {}) {
   if (pageLabelRx.test(s)) {
     s = s.replace(pageLabelRx, '');
     strippedLeaderOrLabel = true;
+  }
+
+  const slashPageRx = /^(.{2,}?)\s*[\/|]\s*\d{1,4}\s*$/;
+  if (!strippedLeaderOrLabel && slashPageRx.test(s)) {
+    const m = s.match(slashPageRx);
+    if (m && !/^\d+$/.test(m[1].trim())) {
+      s = m[1].trim();
+      strippedLeaderOrLabel = true;
+    }
   }
 
   if (!strippedLeaderOrLabel) {
@@ -2155,6 +2181,23 @@ function parseTocLineEntry(lineObj, totalPages = 1000, allowTrailingWithoutLeade
     }
   }
 
+  // 1b. Slash or pipe separated TOC line (e.g. "Önsöz / 9", "Kuzey’in Ormanlarında / 13")
+  const slashMatch = trimmed.match(/^(.{2,}?)\s*[\/|]\s*([1-9]\d{0,3})\s*$/);
+  if (slashMatch) {
+    const rawLeft = slashMatch[1].trim();
+    const title = cleanTocTitleText(rawLeft);
+    const page = parseInt(slashMatch[2], 10);
+    if (
+      !/^\d+$/.test(rawLeft) &&
+      title.length >= 2 &&
+      page > 0 &&
+      page <= maxAllowedPage &&
+      !isLikelyYearNotPage(page, totalPages)
+    ) {
+      return { title, page, kind: 'slash' };
+    }
+  }
+
   // 2. Geometric right-aligned integer page number captured from PDF X-coordinates
   if (lineObj.rightNumber && lineObj.leftTitle) {
     const cleanedTitle = cleanTocTitleText(lineObj.leftTitle);
@@ -2214,7 +2257,7 @@ function isTocPage(lines, pageNum, totalPages = 1000, tocBlockEnded = false) {
     const parsed = parseTocLineEntry(l, totalPages, false);
     if (parsed) {
       parsedEntries.push(parsed);
-      if (parsed.kind === 'dotted') dottedCount++;
+      if (parsed.kind === 'dotted' || parsed.kind === 'slash') dottedCount++;
       if (parsed.kind === 'geometric') {
         geometricRightCount++;
         if (typeof parsed.rightX === 'number') rightXs.push(parsed.rightX);
@@ -2532,8 +2575,8 @@ function isPublisherOrBioPage(pageText, linesOrPageNum, maybePageNum) {
 
   if (strongCount >= 1 && totalCount >= 2) return true;
   const isAuthorBioWithBiblio =
-    lower.includes('doğdu') &&
-    (lower.includes('yayımlanmış eserleri') || lower.includes('eserleri şunlardır') || lower.includes('ilk ve orta öğrenimini'));
+    /(?:doğdu|doğmuş|doğmuştur)/.test(lower) &&
+    /(?:yayımlanmış eserleri|eserleri şunlardır|ilk ve orta öğrenimini|mezun olmuştur|tahsilini|tercüme eseri|başlıca romanları)/.test(lower);
   if (isAuthorBioWithBiblio && pageNum <= 10) return true;
   const wordCount = (pageText || '').trim().split(/\s+/).filter(Boolean).length;
   return totalCount >= 3 && wordCount < 320;
@@ -3140,6 +3183,7 @@ function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], options =
 
     let printedPageNum = null;
     const lines = p.lines || [];
+    const effectiveBodyFs = globalBodyFontSize > 0 ? globalBodyFontSize : (p.medianFontSize || 10);
     if (lines.length > 0) {
       const firstLine = lines[0].text.trim();
       const lastLine = lines[lines.length - 1].text.trim();
@@ -3147,6 +3191,13 @@ function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], options =
         printedPageNum = parseInt(lastLine, 10);
       } else if (/^\d{1,4}$/.test(firstLine)) {
         printedPageNum = parseInt(firstLine, 10);
+      } else if (lines.length >= 2 && lines[0].fontSize < effectiveBodyFs * 0.95) {
+        const hdrMatch =
+          firstLine.match(/^(\d{1,4})\s*[•|·\-–—]\s*\S/) ||
+          firstLine.match(/\S\s*[•|·\-–—]\s*(\d{1,4})$/);
+        if (hdrMatch) {
+          printedPageNum = parseInt(hdrMatch[1], 10);
+        }
       }
     }
     const displayPageNum = printedPageNum || i;
@@ -3163,7 +3214,6 @@ function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], options =
       }
     }
 
-    const effectiveBodyFs = globalBodyFontSize > 0 ? globalBodyFontSize : (p.medianFontSize || 10);
     const pageSpanY = Math.max(100, (p.maxY || 800) - (p.minY || 0));
     const filteredLineObjs = [];
     const rawHeadingLinesOnPage = [];
@@ -3194,10 +3244,16 @@ function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], options =
         }
       }
 
-      // Drop confirmed running header/footer unless it is a TOC heading on its expected page
+      // Drop confirmed running header/footer OR small-font "<num> • <title>" running header
       if (smartPdfClean && (lineIdx === firstNonNumIdx || lineIdx === lastNonNumIdx)) {
         const candNorm = normalizeHeaderCandidate(line);
+        const isBulletedPageHeader =
+          lines.length >= 3 &&
+          (lineIdx === 0 || lineIdx === lines.length - 1) &&
+          lineObj.fontSize < effectiveBodyFs * 0.95 &&
+          /^(?:\d{1,4}\s*[•|·\-–—]\s*\S.+|\S.+\s*[•|·\-–—]\s*\d{1,4})$/.test(line);
         const isRunning =
+          isBulletedPageHeader ||
           (lineIdx === firstNonNumIdx && candNorm && runningTopHeaders.has(candNorm)) ||
           (lineIdx === lastNonNumIdx && candNorm && runningBottomFooters.has(candNorm));
         if (isRunning) {
@@ -4245,7 +4301,7 @@ function buildShareText(bookTitle, wpm, elapsedSec, inviteUrl = 'https://odak.ap
   const mins = Math.floor(elapsedSec / 60);
   const secs = elapsedSec % 60;
   const durationLabel = mins > 0 ? `${mins} dakikada` : `${secs} saniyede`;
-  return `Odak uygulamasıyla "${safeTitle}" ${wpm} WPM hızla ${durationLabel} bitirdim! Hızlı okumayı sen de dene: ${inviteUrl}`;
+  return `Odak uygulamasıyla "${safeTitle}" metnini ${wpm} WPM hızla ${durationLabel} bitirdim! Hızlı okumayı sen de dene: ${inviteUrl}`;
 }
 
   // --- MODULE: src\storage\book-store.js ---
@@ -4678,7 +4734,7 @@ function createVirtualFullTextRenderer({
     const end = Math.min(currentWords.length, start + FULLTEXT_CHUNK_SIZE);
 
     const wrapper = document.createElement('div');
-    wrapper.className = 'space-y-1 mb-2';
+    wrapper.className = 'space-y-1 mb-2 select-none';
     wrapper.dataset.chunkIndex = String(chunkIdx);
 
     const frag = document.createDocumentFragment();
@@ -5587,6 +5643,11 @@ function findBookmarkForCurrentSentence() {
 function updateBookmarkButtonUI() {
   const btn = elements.btnSaveBookmark;
   if (!btn) return;
+  if (AppState.activeBook && AppState.activeBook.isEphemeral) {
+    btn.classList.add('hidden');
+    return;
+  }
+  btn.classList.remove('hidden');
   const { existing } = findBookmarkForCurrentSentence();
   const isSaved = Boolean(existing);
 
@@ -5612,6 +5673,10 @@ function updateBookmarkButtonUI() {
 function saveCurrentSentenceAsBookmark() {
   const book = AppState.activeBook;
   if (!book || !AppState.words || AppState.words.length === 0) return;
+  if (book.isEphemeral) {
+    showToast('Gizli belgelerde cümle kaydedilemez.', '🔒', 2000);
+    return;
+  }
 
   const { startIdx, existing } = findBookmarkForCurrentSentence();
   if (existing) {
@@ -5950,15 +6015,16 @@ function updateReaderDisplay() {
   const index = AppState.currentIndex;
   const currentWord = AppState.words[index] || '';
 
-  const basePx = parseInt(AppState.fontSize, 10) || 46;
-  if (currentWord.length > 13) {
-    const scaled = Math.max(24, Math.round(basePx * (13 / currentWord.length)));
-    elements.orpDisplay.style.fontSize = `${scaled}px`;
-  } else {
-    elements.orpDisplay.style.fontSize = AppState.fontSize;
-  }
-
   const { left, center, right } = calculateOrp(currentWord);
+  const basePx = parseInt(AppState.fontSize, 10) || 46;
+  const containerW = (elements.orpDisplay.parentElement && elements.orpDisplay.parentElement.clientWidth) || 350;
+  const halfWidth = Math.max(110, (containerW / 2) - 18);
+  const maxHalfChars = Math.max(left.length, right.length, 1);
+  const maxSafeForHalf = Math.floor(halfWidth / (maxHalfChars * 0.68));
+  const maxSafeForTotal = Math.floor((halfWidth * 2) / (Math.max(currentWord.length, 1) * 0.65));
+  const finalPx = Math.max(18, Math.min(basePx, maxSafeForHalf, maxSafeForTotal));
+  elements.orpDisplay.style.fontSize = `${finalPx}px`;
+
   elements.orpLeft.textContent = left;
   elements.orpCenter.textContent = center;
   elements.orpRight.textContent = right;
@@ -6281,9 +6347,12 @@ function showCompletionModal() {
   const standardSec = (wordsForSavings / 200) * 60;
   const savedSec = Math.max(0, standardSec - elapsedSec);
   const savedMins = (savedSec / 60).toFixed(1);
-  elements.completionSaved.textContent = `Normal okumaya kıyasla ~${savedMins} dk kazandınız ⚡`;
+  elements.completionSaved.textContent = savedSec < 6
+    ? 'Hızlı okuma tamamlandı ⚡'
+    : `Normal okumaya kıyasla ~${savedMins} dk kazandınız ⚡`;
 
-  const shareText = buildShareText(book.title, effectiveAvgWpm, elapsedSec);
+  const shareTitle = book.isEphemeral ? 'Gizli Belge' : book.title;
+  const shareText = buildShareText(shareTitle, effectiveAvgWpm, elapsedSec);
   elements.shareCopyText.dataset.rawShare = shareText;
   elements.shareCopyText.textContent = `"${shareText}"`;
 
@@ -6621,8 +6690,20 @@ function initEventListeners() {
     elements.btnClearUploadedFile.addEventListener('click', clearUploadedFileUI);
   }
 
+  if (elements.inputIsEphemeral && elements.btnAddSave) {
+    elements.inputIsEphemeral.addEventListener('change', () => {
+      elements.btnAddSave.textContent = elements.inputIsEphemeral.checked ? 'Gizli Oku (Kaydetme)' : 'Kaydet ve Oku';
+    });
+  }
+
   elements.btnAddSave.addEventListener('click', () => {
-    const title = elements.inputTitle.value.trim() || 'Adsız metin';
+    const rawTitle = elements.inputTitle ? elements.inputTitle.value : '';
+    if (rawTitle.length > 0 && rawTitle.trim().length === 0) {
+      if (elements.inputTitle) elements.inputTitle.focus();
+      showToast('Başlık yalnızca boşluklardan oluşamaz.', '⚠️', 2500);
+      return;
+    }
+    const title = rawTitle.trim() || 'Adsız metin';
     const isFromUploadedFile = Boolean(AppState.uploadedFileContent);
     let content = (AppState.uploadedFileContent || elements.inputContent.value || '').trim();
 
@@ -6710,6 +6791,7 @@ function initEventListeners() {
     elements.inputTitle.value = '';
     elements.inputContent.value = '';
     elements.inputIsEphemeral.checked = false;
+    if (elements.btnAddSave) elements.btnAddSave.textContent = 'Kaydet ve Oku';
     clearUploadedFileUI();
 
     openReader(newBook, 0, false, false);
@@ -6723,8 +6805,34 @@ function initEventListeners() {
   elements.btnSaveBookmark.addEventListener('click', saveCurrentSentenceAsBookmark);
 
   if (elements.pausedContextSentence) {
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let wasDragged = false;
+    const markStart = (pt) => {
+      dragStartX = pt.clientX;
+      dragStartY = pt.clientY;
+      wasDragged = false;
+    };
+    const markMove = (pt) => {
+      if (Math.hypot(pt.clientX - dragStartX, pt.clientY - dragStartY) > 6) {
+        wasDragged = true;
+      }
+    };
+    elements.pausedContextSentence.addEventListener('pointerdown', (e) => markStart(e), { passive: true });
+    elements.pausedContextSentence.addEventListener('pointermove', (e) => markMove(e), { passive: true });
+    elements.pausedContextSentence.addEventListener('touchstart', (e) => { if (e.touches[0]) markStart(e.touches[0]); }, { passive: true });
+    elements.pausedContextSentence.addEventListener('touchmove', (e) => {
+      if (e.touches[0]) markMove(e.touches[0]);
+      e.stopPropagation();
+    }, { passive: true });
+    elements.pausedContextSentence.addEventListener('click', (e) => {
+      if (wasDragged) {
+        e.stopPropagation();
+        e.preventDefault();
+        wasDragged = false;
+      }
+    });
     elements.pausedContextSentence.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
-    elements.pausedContextSentence.addEventListener('touchmove', (e) => e.stopPropagation(), { passive: true });
   }
 
   elements.readerEtaBadge.addEventListener('click', () => {

@@ -61,7 +61,7 @@ export function createVirtualFullTextRenderer({
     const end = Math.min(currentWords.length, start + FULLTEXT_CHUNK_SIZE);
 
     const wrapper = document.createElement('div');
-    wrapper.className = 'space-y-1 mb-2';
+    wrapper.className = 'space-y-1 mb-2 select-none';
     wrapper.dataset.chunkIndex = String(chunkIdx);
 
     const frag = document.createDocumentFragment();
