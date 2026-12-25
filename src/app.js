@@ -6,6 +6,7 @@
 import {
   trLower,
   trUpper,
+  escapeHtml,
   repairBrokenTokens,
   cleanTocTitleText,
   isDecimalOrAbbreviation,
@@ -278,13 +279,6 @@ function showToast(msg, icon = 'ℹ️', duration = 3000) {
   }, duration);
 }
 
-function escapeHtml(text) {
-  if (!text) return '';
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
-}
-
 function recordWordRead() {
   const localToday = getLocalDateStr();
   if (AppState.todayDateStr !== localToday) {
@@ -516,7 +510,7 @@ function renderLibrary() {
             <h3 class="text-sm font-semibold text-[var(--text-main)] truncate">${escapeHtml(book.title || 'Adsız metin')}</h3>
           </div>
           <div class="card-rename-row hidden mt-1 flex items-center gap-1.5">
-            <input type="text" class="rename-book-input flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-[var(--bg-color)] border border-[var(--card-border)] focus:border-[var(--orp-color)] text-xs text-[var(--text-main)] focus:outline-none" value="${escapeHtml(book.title || '')}" />
+            <input type="text" class="rename-book-input flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-[var(--bg-color)] border border-[var(--card-border)] focus:border-[var(--orp-color)] text-xs text-[var(--text-main)] focus:outline-none" />
             <button type="button" class="btn-rename-save px-2.5 py-1 rounded-lg bg-[var(--orp-color)] text-black text-[10px] font-semibold shrink-0">Kaydet</button>
             <button type="button" class="btn-rename-cancel px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)] shrink-0">İptal</button>
           </div>

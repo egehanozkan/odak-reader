@@ -1,6 +1,7 @@
 import {
   trLower,
   trUpper,
+  escapeHtml,
   isBinaryContent,
   normalizeTurkishChars,
   hasVowelHarmony,
@@ -1374,6 +1375,17 @@ export function runAllTests() {
   assertEq(C6, 'satranc2-chap1', s2Doc.chapters[1].title, 'Satranç');
   assertEq(C6, 'satranc2-chap2', s2Doc.chapters[2].title, 'Kapanış · Notlar');
   assertEq(C6, 'satranc2-chap1-starts-gece', s2Doc.words[s2Doc.chapters[1].wordIndex], 'Gece');
+
+  /* =====================================================================
+     7. HTML ESCAPING (book titles come from imported files)
+     ===================================================================== */
+  const C7 = '7. HTML Escaping';
+  assertEq(C7, 'escape-tags', escapeHtml('<b>Kitap</b>'), '&lt;b&gt;Kitap&lt;/b&gt;');
+  assertEq(C7, 'escape-ampersand-once', escapeHtml('A & B &lt;'), 'A &amp; B &amp;lt;');
+  assertEq(C7, 'escape-double-quote', escapeHtml('Kitap" onfocus="x'), 'Kitap&quot; onfocus=&quot;x');
+  assertEq(C7, 'escape-single-quote', escapeHtml("Kitap' onfocus='x"), 'Kitap&#39; onfocus=&#39;x');
+  assertEq(C7, 'escape-keeps-turkish', escapeHtml('Şiir ve “Ritim” – 1'), 'Şiir ve “Ritim” – 1');
+  assertEq(C7, 'escape-empty', escapeHtml(null), '');
 
   return results;
 }
