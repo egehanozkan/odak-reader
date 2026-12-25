@@ -1275,7 +1275,9 @@ export function runAllTests() {
   const satrancDoc = assemblePdfDocumentFromRawPages(satrancOpeningPages, [], { totalPages: 59 });
   assertTrue(C6, 'opening-title-kept', satrancDoc.finalText.includes('SATRANÇ'));
   assertTrue(C6, 'opening-first-line-kept', satrancDoc.finalText.includes("Geceyarısı New York'tan kalkıp Buenos Aires'e gidecek olan"));
-  assertTrue(C6, 'opening-translator-kept', satrancDoc.finalText.includes('Ayça Sabuncuoğlu'));
+  assertEq(C6, 'opening-translator-filtered', satrancDoc.finalText.includes('Ayça Sabuncuoğlu'), false);
+  assertTrue(C6, 'opening-baslangic-heading-detected', satrancDoc.chapters.length === 1 && satrancDoc.chapters[0].title === 'Başlangıç');
+  assertEq(C6, 'opening-baslangic-points-to-first-story-word', satrancDoc.words[satrancDoc.chapters[0].wordIndex], 'Geceyarısı');
 
   return results;
 }

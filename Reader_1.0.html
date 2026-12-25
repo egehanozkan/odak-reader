@@ -3124,6 +3124,7 @@ function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], options =
   const printedPageToWordIdx = new Map();
   const pdfPageToWordIdx = new Map();
   const pageRecords = [];
+  let detectedOpeningHeading = null;
 
   for (let idx = 0; idx < rawPages.length; idx++) {
     const p = rawPages[idx];
@@ -3180,6 +3181,12 @@ function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], options =
         const hasDigit = /\d/.test(line);
         const letterCount = (line.match(/[a-zA-ZğüşıöçĞÜŞİÖÇ]/g) || []).length;
         if (nonSpaceLen <= 4 && !hasDigit && letterCount <= 1 && !/^[Oo][.,;:!?]?$/.test(line)) {
+          continue;
+        }
+      }
+
+      if (smartPdfClean && i <= 5 && line.length < 95) {
+        if (/^(?:[a-zA-ZğüşıöçĞÜŞİÖÇ]+\s+aslından\s+çeviren|çeviren|çeviri|tercüme|yayına\s+hazırlayan|editör|kapak\s+tasarım|dizi\s+editörü)\s*:/i.test(line)) {
           continue;
         }
       }
@@ -3320,6 +3327,24 @@ function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], options =
     while (lPtr < filteredLineObjs.length) {
       const curLineObj = filteredLineObjs[lPtr];
       const curTrim = curLineObj.text.trim();
+      if (
+        smartPdfClean &&
+        tocEntries.length === 0 &&
+        !detectedOpeningHeading &&
+        i <= 5 &&
+        curLineObj.fontSize >= effectiveBodyFs * 1.35 &&
+        /^(?:başlangıç|önsöz|ön söz|sunuş|giriş|prolog|prologue)$/i.test(trLower(curTrim))
+      ) {
+        detectedOpeningHeading = {
+          title: curTrim,
+          group: '',
+          page: displayPageNum,
+          wordIndex: null
+        };
+        pendingHeadingMatches.push({ entry: detectedOpeningHeading, lineOffset: keptBodyLines.length });
+        lPtr++;
+        continue;
+      }
       if (isDecorativeLabelLine(curTrim)) {
         const lblMatch = curTrim.match(/^(?:pro\s*je|proje)\s*(\d+)$/i);
         const compatibleGrp = tocEntries.find(te =>
@@ -3649,6 +3674,10 @@ function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], options =
   // Sort resolvedChapters monotonically by wordIndex (preserving TOC order on ties)
   filteredChapters.sort((a, b) => (a.wordIndex - b.wordIndex) || (a._tocOrder - b._tocOrder));
   const finalChapters = filteredChapters.map(({ _tocOrder, ...rest }) => rest);
+
+  if (finalChapters.length === 0 && detectedOpeningHeading && detectedOpeningHeading.wordIndex !== null) {
+    finalChapters.push(detectedOpeningHeading);
+  }
 
   return {
     finalText,
