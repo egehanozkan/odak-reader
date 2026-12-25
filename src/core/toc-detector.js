@@ -80,9 +80,11 @@ export function parseTocLineEntry(lineObj, totalPages = 1000, allowTrailingWitho
     const trailingMatch = trimmed.match(/^(.{3,}?)\s+(?:sayfa\s*|s\.\s*)?([1-9]\d{0,3})$/i);
     if (trailingMatch) {
       const rawCandidate = trailingMatch[1].trim();
+      const compactCandidate = trLower(rawCandidate).replace(/\s+/g, '');
       const candidatePage = parseInt(trailingMatch[2], 10);
+      const isSectionLabel = /^(?:başlık|proje|bölüm|kısım|cilt|kitap|madde|yıl|tarih|ek|ünite|part|chapter|section|unit|book|volume)$/.test(compactCandidate);
       if (
-        !/^(?:başlık|proje|bölüm|kısım|cilt|kitap|madde|yıl|tarih)$/i.test(rawCandidate) &&
+        !isSectionLabel &&
         candidatePage > 0 &&
         candidatePage <= maxAllowedPage &&
         !isLikelyYearNotPage(candidatePage, totalPages)

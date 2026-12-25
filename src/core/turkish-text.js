@@ -185,7 +185,7 @@ export const COMMON_STANDALONE_WORDS = new Set([
   'text', 'code', 'test', 'fast', 'home'
 ]);
 
-const BOUND_SUFFIX_OR_TAIL_RX = /^(?:vil(?:[a-zğüşıöç'’]*)?|rih(?:i|e|de|den|sel|ler|leri)?|let(?:i|in|e|te|ten|ler|leri|imiz|iniz)?|ker(?:i|in|e|de|den|ler|leri|lik|liği)?|lum(?:u|un|a|da|dan|lar|ları|sal)?|huriyet[a-zğüşıöç'’]*|riyet[a-zğüşıöç'’]*|iyet[a-zğüşıöç'’]*|daş[a-zğüşıöç'’]*|uluş[a-zğüşıöç'’]*|[ıiüu]ms[ıiüu]z[a-zğüşıöç'’]*|nazl[ıi]ğ[a-zğüşıöç'’]*|kümet[a-zğüşıöç'’]*|tisat[a-zğüşıöç'’]*|tisad[a-zğüşıöç'’]*|peryaliz[a-zğüşıöç'’]*|cizesi[a-zğüşıöç'’]*|lizm[a-zğüşıöç'’]*|sal|sel|tem|[dt][ıiüu]r[ıiüu]c[ıiüu][a-zğüşıöç'’]*|t[ıiüu]rma[a-zğüşıöç'’]*|t[ıiüu]rme[a-zğüşıöç'’]*|m[ae]n(?:i|e|ler|leri)?|lar[a-zğüşıöç'’]*|ler[a-zğüşıöç'’]*|malar[a-zğüşıöç'’]*|meler[a-zğüşıöç'’]*|ş[ıiüu]l[ıiüu]r[a-zğüşıöç'’]*|c[ae]ler[a-zğüşıöç'’]*|l[ıiüu]l[ıiüu]k[a-zğüşıöç'’]*|mak|mek|mas[ıi]|mesi|maya|meye|madan|meden|maks[ıi]z[ıi]n|meksizin|lanma[a-zğüşıöç'’]*|lenme[a-zğüşıöç'’]*|lanan[a-zğüşıöç'’]*|lenen[a-zğüşıöç'’]*|lanm[ıi]ş[a-zğüşıöç'’]*|lenm[i]ş[a-zğüşıöç'’]*|laşma[a-zğüşıöç'’]*|leşme[a-zğüşıöç'’]*|laşan[a-zğüşıöç'’]*|leşen[a-zğüşıöç'’]*|laşm[ıi]ş[a-zğüşıöç'’]*|leşm[i]ş[a-zğüşıöç'’]*|laşt[ıi]r[a-zğüşıöç'’]*|leşt[i]r[a-zğüşıöç'’]*|l[ıiüu]ks[ıiüu]z[a-zğüşıöç'’]*|l[ıiüu]kl[aeıi][a-zğüşıöç'’]*|l[ıiüu]k|l[ıiüu][ğg][ıiüu][a-zğüşıöç'’]*|s[ıiüu]z[a-zğüşıöç'’]*|m[ıiüu]şl[ıiüu][ğg][a-zğüşıöç'’]*|m[ıiüu]şl[ıiüu]k|m[ıiüu]şt[ıiüu]r|s[ıiüu]ndak[ıi][a-zğüşıöç'’]*|s[ıiüu]ndan|s[ıiüu]nden|[dt][ıiüu][ğg][ıiüu][a-zğüşıöç'’]*|[dt][ıiüu]klar[ıi][a-zğüşıöç'’]*|[dt][iü]kler[i][a-zğüşıöç'’]*|maktad[ıi]r[a-zğüşıöç'’]*|mekted[i]r[a-zğüşıöç'’]*|acakt[ıi]r[a-zğüşıöç'’]*|ecekt[i]r[a-zğüşıöç'’]*|l[ıi]ğ[ıi]n[a-zğüşıöç'’]*|l[uü]ğ[uü]n[a-zğüşıöç'’]*|ğ[a-zğüşıöç'’]+)(?:[.,;:!?”"')]*)?$/;
+const BOUND_SUFFIX_OR_TAIL_RX = /^(?:vil(?:[a-zğüşıöç'’]*)?|rih(?:i|e|de|den|sel|ler|leri)?|let(?:i|in|e|te|ten|ler|leri|imiz|iniz)?|ker(?:i|in|e|de|den|ler|leri|lik|liği)?|lum(?:u|un|a|da|dan|lar|ları|sal)?|huriyet[a-zğüşıöç'’]*|riyet[a-zğüşıöç'’]*|iyet[a-zğüşıöç'’]*|daş[a-zğüşıöç'’]*|uluş[a-zğüşıöç'’]*|[ıiüu]ms[ıiüu]z[a-zğüşıöç'’]*|nazl[ıi]ğ[a-zğüşıöç'’]*|kümet[a-zğüşıöç'’]*|tisat[a-zğüşıöç'’]*|tisad[a-zğüşıöç'’]*|peryaliz[a-zğüşıöç'’]*|cizesi[a-zğüşıöç'’]*|alizm[a-zğüşıöç'’]*|alist[a-zğüşıöç'’]*|lizm[a-zğüşıöç'’]*|münde|münden|müne|münü|ekten|sal|sel|tem|[dt][ıiüu]r[ıiüu]c[ıiüu][a-zğüşıöç'’]*|t[ıiüu]rma[a-zğüşıöç'’]*|t[ıiüu]rme[a-zğüşıöç'’]*|m[ae]n(?:i|e|ler|leri)?|lar[a-zğüşıöç'’]*|ler[a-zğüşıöç'’]*|malar[a-zğüşıöç'’]*|meler[a-zğüşıöç'’]*|ş[ıiüu]l[ıiüu]r[a-zğüşıöç'’]*|c[ae]ler[a-zğüşıöç'’]*|l[ıiüu]l[ıiüu]k[a-zğüşıöç'’]*|mak|mek|mas[ıi]|mesi|maya|meye|madan|meden|maks[ıi]z[ıi]n|meksizin|lanma[a-zğüşıöç'’]*|lenme[a-zğüşıöç'’]*|lanan[a-zğüşıöç'’]*|lenen[a-zğüşıöç'’]*|lanm[ıi]ş[a-zğüşıöç'’]*|lenm[i]ş[a-zğüşıöç'’]*|laşma[a-zğüşıöç'’]*|leşme[a-zğüşıöç'’]*|laşan[a-zğüşıöç'’]*|leşen[a-zğüşıöç'’]*|laşm[ıi]ş[a-zğüşıöç'’]*|leşm[i]ş[a-zğüşıöç'’]*|laşt[ıi]r[a-zğüşıöç'’]*|leşt[i]r[a-zğüşıöç'’]*|l[ıiüu]ks[ıiüu]z[a-zğüşıöç'’]*|l[ıiüu]kl[aeıi][a-zğüşıöç'’]*|l[ıiüu]k|l[ıiüu][ğg][ıiüu][a-zğüşıöç'’]*|s[ıiüu]z[a-zğüşıöç'’]*|m[ıiüu]şl[ıiüu][ğg][a-zğüşıöç'’]*|m[ıiüu]şl[ıiüu]k|m[ıiüu]şt[ıiüu]r|s[ıiüu]ndak[ıi][a-zğüşıöç'’]*|s[ıiüu]ndan|s[ıiüu]nden|[dt][ıiüu][ğg][ıiüu][a-zğüşıöç'’]*|[dt][ıiüu]klar[ıi][a-zğüşıöç'’]*|[dt][iü]kler[i][a-zğüşıöç'’]*|maktad[ıi]r[a-zğüşıöç'’]*|mekted[i]r[a-zğüşıöç'’]*|acakt[ıi]r[a-zğüşıöç'’]*|ecekt[i]r[a-zğüşıöç'’]*|l[ıi]ğ[ıi]n[a-zğüşıöç'’]*|l[uü]ğ[uü]n[a-zğüşıöç'’]*|ğ[a-zğüşıöç'’]+)(?:[.,;:!?”"')]*)?$/;
 
 const EN_STRONG_FUNCTION_WORDS = new Set([
   'the', 'and', 'for', 'are', 'but', 'not', 'you', 'with', 'that', 'this',
@@ -366,7 +366,7 @@ export function healBrokenTurkishSyllables(inputStr, opts = {}) {
         const isMenSpecial = /^m[ae]n(?:i|e|ler|leri)?$/.test(nextLower) && !isEnglishContext && cleanCur.length >= 4;
         const isSalSelSpecial = /^(?:sal|sel)$/.test(nextLower) && cleanCur.length >= 4 && !/^(?:su|yağmur|dere|büyük|küçük)$/.test(curLower);
         const isEbilirSpecial = /^bilir[a-zğüşıöç'’]*$/.test(nextLower) && /[ae]$/.test(curLower) && cleanCur.length >= 5 && !COMMON_STANDALONE_WORDS.has(curLower);
-        const isIyetSpecial = /^iyet[a-zğüşıöç'’]*$/.test(nextLower);
+        const isIyetSpecial = /^(?:iyet|alizm|alist|lizm)[a-zğüşıöç'’]*$/.test(nextLower);
         const isGeneralTail =
           nextLower !== 'let' &&
           !/^(?:sal|sel)$/.test(nextLower) &&
@@ -381,6 +381,59 @@ export function healBrokenTurkishSyllables(inputStr, opts = {}) {
           isPhonotacticallyValidJoin(cleanCur, nextBare)
         ) {
           tokens[i + 1] = prefixPunct + cleanCur + next;
+          i++;
+          continue;
+        }
+      }
+
+      // Rule 5: Impossible Turkish word-final stem (ends in 'ğ' or '[rtlnkpşszçd]m', e.g. "görm ek", "yetm ez", "Değ il", "doğ ru")
+      // NEVER touches valid standalone word pairs like "bir su" or loanwords ending in "-izm" ("Kemalizm ve").
+      const isProtectedRightWord =
+        (VALID_TR_TWO_LETTER_WORDS.has(nextLower) && !/^(?:ek|ez|il)$/.test(nextLower)) ||
+        /^(?:ve|de|da|ki|mi|mı|mu|mü|ne|bu|şu|su|ya|ile|için|gibi|ama|fakat)$/.test(nextLower);
+      if (
+        !isEnglishContext &&
+        /^[a-zA-ZğüşıöçĞÜŞİÖÇ]{3,}$/.test(cleanCur) &&
+        curLower !== 'film' &&
+        !curLower.endsWith('izm') &&
+        /(?:[rtlnkpşszçd]m|ğ)$/.test(curLower) &&
+        nextIsAlphabeticBody &&
+        !isProtectedRightWord &&
+        caseCompatible &&
+        hasVowelHarmony(cleanCur, nextBare) &&
+        isPhonotacticallyValidJoin(cleanCur, nextBare)
+      ) {
+        tokens[i + 1] = prefixPunct + cleanCur + next;
+        i++;
+        continue;
+      }
+
+      // Rule 6: High-confidence OCR split-word repairs where left side is a non-word fragment or broken OCR pair
+      // (e.g. "Ned en" -> "Neden", "n den" -> "neden", "PRO JE" -> "PROJE", "Tep ki" -> "Tepki", "Am acı" -> "Amacı", "Ön ce" -> "Önce")
+      // Valid standalone word pairs like "bir su" are strictly excluded.
+      if (!isEnglishContext && caseCompatible) {
+        const isOcrSplitPair =
+          (curLower === 'ned' && /^en(?:i|in|e|le|ler|leri)?$/.test(nextLower)) ||
+          (curLower === 'pro' && /^je(?:si|sin|sine|ler|leri|lerin|ye|yi)?$/.test(nextLower)) ||
+          (curLower === 'tep' && /^ki(?:si|ler|leri|ye|yi)?$/.test(nextLower)) ||
+          (curLower === 'am' && /^ac[ıi](?:na|nı|ndan|yla|mız)?$/.test(nextLower)) ||
+          (curLower === 'ön' && /^ce(?:ki|si|den|leri)?$/.test(nextLower)) ||
+          (curLower === 'kema' && /^lizm[a-zğüşıöç'’]*$/.test(nextLower));
+
+        if (isOcrSplitPair) {
+          tokens[i + 1] = prefixPunct + cleanCur + next;
+          i++;
+          continue;
+        }
+
+        // Single-letter OCR drop "n den" -> "neden" (lowercase 'n' + 'den')
+        if (cleanCur === 'n' && nextLower === 'den') {
+          tokens[i + 1] = prefixPunct + 'ne' + next;
+          i++;
+          continue;
+        }
+        if (cleanCur === 'N' && nextLower === 'den') {
+          tokens[i + 1] = prefixPunct + 'Ne' + next;
           i++;
           continue;
         }
@@ -717,6 +770,7 @@ export function repairBrokenTokens(rawText, opts = {}) {
   s = s.replace(/(:)([“"«])([a-zA-ZğüşıöçĞÜŞİÖÇ])/g, '$1 $2$3');
   s = s.replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ0-9.,;!?])([“«])([a-zA-ZğüşıöçĞÜŞİÖÇ])/g, '$1 $2$3');
   s = separateGluedStraightQuotes(s);
+  s = s.replace(/([:;])([A-ZĞÜŞİÖÇ])\s+([a-zğüşıöç]{2,})/g, '$1 $2$3');
   s = s.replace(/([a-zğüşıöç]{2,}[.!?…])([A-ZĞÜŞİÖÇ][a-zğüşıöç]+)/g, '$1 $2');
 
   if (!isEn) {
@@ -759,6 +813,9 @@ export function repairBrokenTokens(rawText, opts = {}) {
 export function normalizeForMatch(str) {
   if (!str) return '';
   return trLower(str)
+    .replace(/[â]/g, 'a')
+    .replace(/[î]/g, 'i')
+    .replace(/[û]/g, 'u')
     .replace(/[’'`"“”«».,:;!?()[\]\-—/\\]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();

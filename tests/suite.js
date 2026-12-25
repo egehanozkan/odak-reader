@@ -27,12 +27,14 @@ import {
   computeAdaptiveSpaceThreshold,
   isPublisherOrBioPage,
   isCoverOrFrontMatterJunkPage,
+  isFootnoteStartLine,
   extractStructuredLinesFromPage,
   assemblePdfDocumentFromRawPages,
   parseTxtString
 } from '../src/core/pdf-extractor.js';
 
 import {
+  splitPreTokenizedWords,
   calculateOrp,
   findSentenceStartIndex,
   computeWordDelayMs,
@@ -1007,6 +1009,245 @@ export function runAllTests() {
   const splitChap = splitPrefixDoc.chapters.find(c => c.title === 'Bir Ömür Boyu Planlanan Devrim');
   assertTrue(C6, 'toc-allcaps-prefix-split-title', Boolean(splitChap));
   assertEq(C6, 'toc-allcaps-prefix-split-group', splitChap ? splitChap.group : '', 'PROJE 1 · ÇAĞDAŞ TÜRKİYE PROJESİ');
+
+  // 6K. Real-PDF OCR split repairs, valid-pair preservation ("bir su"), PRO JE TOC guard, page-locked Pass 2
+  assertEq(C6, 'ocr-ned-en', repairBrokenTokens('Ned en AKL-I KEMAL?'), 'Neden AKL-I KEMAL?');
+  assertEq(C6, 'ocr-n-den', repairBrokenTokens('Bu n den böyle oldu?'), 'Bu neden böyle oldu?');
+  assertEq(C6, 'ocr-gorm-ek', repairBrokenTokens('Yalnız ufku görm ek yetm ez.'), 'Yalnız ufku görmek yetmez.');
+  assertEq(C6, 'ocr-deg-il', repairBrokenTokens('O rapor Atatürk’ün Değ il.'), 'O rapor Atatürk’ün Değil.');
+  assertEq(C6, 'ocr-pro-je', repairBrokenTokens('PRO JE 1'), 'PROJE 1');
+  assertEq(C6, 'ocr-kem-alizm', repairBrokenTokens('Kem alizm ve Kem alist devrim'), 'Kemalizm ve Kemalist devrim');
+  assertEq(C6, 'ocr-tep-ki', repairBrokenTokens('Mondros’a Tep ki'), 'Mondros’a Tepki');
+  assertEq(C6, 'ocr-am-aci', repairBrokenTokens('Örnek Çiftliklerin Am acı ve am acına'), 'Örnek Çiftliklerin Amacı ve amacına');
+  assertEq(C6, 'ocr-on-ce', repairBrokenTokens('Kurtuluş Savaşı’ndan Ön ce'), 'Kurtuluş Savaşı’ndan Önce');
+  // Valid standalone word pairs MUST NEVER be merged!
+  assertEq(C6, 'no-merge-bir-su', repairBrokenTokens('Bana bir su verir misin?'), 'Bana bir su verir misin?');
+  assertEq(C6, 'no-merge-bu-gun', repairBrokenTokens('Bu gün çok güzel geçti.'), 'Bu gün çok güzel geçti.');
+  assertEq(C6, 'no-merge-bir-de', repairBrokenTokens('Bir de bunu deneyelim.'), 'Bir de bunu deneyelim.');
+  assertEq(C6, 'no-merge-film', repairBrokenTokens('Güzel bir film izledik.'), 'Güzel bir film izledik.');
+  assertEq(C6, 'no-merge-en-guzel', repairBrokenTokens('Bu en güzel kitap.'), 'Bu en güzel kitap.');
+
+  // Dotted TOC page with "PRO JE 1" must NOT create a fake page-1 chapter, and Önsöz summary must NOT hijack p.192 chapter
+  const pageLockPages = [
+    {
+      pdfPageNum: 4,
+      lines: [
+        { text: 'Sinan Meydan', y: 740, fontSize: 9 },
+        { text: '1975 yılında Artvin\'de doğdu. İlk ve orta öğrenimini Şavşat\'ta tamamladı.', y: 720, fontSize: 9 },
+        { text: 'Yayımlanmış eserleri şunlardır:', y: 700, fontSize: 9 },
+        { text: '1. Atatürk ve Kayıp Kıta Mu, İstanbul, 2005.', y: 680, fontSize: 9 }
+      ]
+    },
+    {
+      pdfPageNum: 9,
+      lines: [
+        { text: 'İçindekiler', y: 740, fontSize: 12 },
+        { text: 'Ön söz ............................................ 13', y: 720, fontSize: 10 },
+        { text: 'GİRİŞ', y: 700, fontSize: 10 },
+        { text: 'Atatürk’ün Çılgınlığı ............................. 53', y: 680, fontSize: 10 },
+        { text: 'PRO JE 1', y: 660, fontSize: 10 },
+        { text: 'ÇAĞDAŞ TÜRKİYE PROJESİ', y: 640, fontSize: 10 },
+        { text: 'Bir Ömür Boyu Planlanan Devrim .................... 103', y: 620, fontSize: 10 },
+        { text: 'PRO JE 2', y: 600, fontSize: 10 },
+        { text: 'TÜRK ULUS DEVLET PROJESİ', y: 580, fontSize: 10 },
+        { text: 'Türk Ulus Devlet Projesi’nden Büyük Ortadoğu Projesi’ne .... 192', y: 560, fontSize: 10 }
+      ]
+    },
+    {
+      pdfPageNum: 13,
+      lines: [
+        { text: 'Ön söz', y: 740, fontSize: 12 },
+        { text: 'Bu kitabın önsözünde projeler kısaca tanıtılmaktadır.', y: 710, fontSize: 10 },
+        { text: '13', y: 50, fontSize: 9 }
+      ]
+    },
+    {
+      pdfPageNum: 24,
+      lines: [
+        { text: 'Kitapta yer alan projeler şunlardır:', y: 720, fontSize: 10 },
+        { text: '1. ÇAĞDAŞ TÜRKİYE PROJESİ', y: 700, fontSize: 10 },
+        { text: 'Türk Ulus Devlet Projesi’nden Büyük Ortadoğu Projesi’ne', y: 680, fontSize: 10 },
+        { text: 'Önsöz burada devam etmektedir.', y: 660, fontSize: 10 },
+        { text: '24', y: 50, fontSize: 9 }
+      ]
+    },
+    {
+      pdfPageNum: 53,
+      lines: [
+        { text: 'Atatürk’ün Çılgınlığı', y: 740, fontSize: 12 },
+        { text: 'Yalnız ufku görmek yetmez, ufkun ötesini de görmek gerekir.', y: 710, fontSize: 10 },
+        { text: '53', y: 50, fontSize: 9 }
+      ]
+    }
+  ];
+  const pageLockDoc = assemblePdfDocumentFromRawPages(pageLockPages, [], { totalPages: 378 });
+  assertEq(C6, 'page-lock-no-fake-proje-chap', pageLockDoc.chapters.some(c => /^pro\s*je$/i.test(c.title)), false);
+  assertEq(C6, 'page-lock-bio-page-filtered', pageLockDoc.finalText.includes('Yayımlanmış eserleri'), false);
+  assertEq(C6, 'page-lock-p192-not-hijacked-in-onsoz', pageLockDoc.chapters.some(c => c.page === 192), false);
+  assertTrue(C6, 'page-lock-onsoz-first', pageLockDoc.chapters.length >= 2 && pageLockDoc.chapters[0].title === 'Ön söz');
+
+  // 6L. Running header removal, divider cleanup (no Projei/PRO/JE), glued footnotes, colon-capital split, splitPreTokenizedWords
+  const runningHeaderPages = [
+    {
+      pdfPageNum: 2,
+      lines: [
+        { text: 'İÇİNDEKİLER', y: 740, fontSize: 16 },
+        { text: 'Önsöz ........................................ 4', y: 710, fontSize: 11 },
+        { text: 'Birinci Kısım ................................. 7', y: 690, fontSize: 11 }
+      ]
+    },
+    {
+      pdfPageNum: 4,
+      lines: [
+        { text: 'Önsöz', y: 740, fontSize: 13 },
+        { text: 'Burada önsözün birinci paragrafı başlamaktadır ve devam eder.', y: 700, fontSize: 11 },
+        { text: '4', y: 40, fontSize: 9 }
+      ]
+    },
+    {
+      pdfPageNum: 5,
+      lines: [
+        { text: 'AKL-I KEMAL / SİNAN MEYDAN', y: 760, fontSize: 9 },
+        { text: 'Sayfa beş gövde metni normal şekilde ilerlemektedir.', y: 700, fontSize: 11 },
+        { text: '5', y: 40, fontSize: 9 }
+      ]
+    },
+    {
+      pdfPageNum: 6,
+      lines: [
+        { text: 'AKL-I KEMAL / SİNAN MEYDAN', y: 760, fontSize: 9 },
+        { text: 'Sayfa altı gövde metni burada akmaya devam etmektedir.', y: 700, fontSize: 11 },
+        { text: '6', y: 40, fontSize: 9 }
+      ]
+    },
+    {
+      pdfPageNum: 7,
+      lines: [
+        { text: 'AKL-I KEMAL / SİNAN MEYDAN', y: 760, fontSize: 9 },
+        { text: 'Birinci Kısım', y: 730, fontSize: 13 },
+        { text: 'Birinci kısım cümlesi buradan temizce başlamaktadır.', y: 690, fontSize: 11 },
+        { text: '7', y: 40, fontSize: 9 }
+      ]
+    },
+    {
+      pdfPageNum: 8,
+      lines: [
+        { text: 'AKL-I KEMAL / SİNAN MEYDAN', y: 760, fontSize: 9 },
+        { text: 'Sayfa sekiz gövde metni düzenli bir şekilde sürer.', y: 700, fontSize: 11 },
+        { text: '8', y: 40, fontSize: 9 }
+      ]
+    },
+    {
+      pdfPageNum: 9,
+      lines: [
+        { text: 'AKL-I KEMAL / SİNAN MEYDAN', y: 760, fontSize: 9 },
+        { text: 'Sayfa dokuz gövde metni çalışmayı güzelce tamamlar.', y: 700, fontSize: 11 },
+        { text: '9', y: 40, fontSize: 9 }
+      ]
+    }
+  ];
+  const runningDoc = assemblePdfDocumentFromRawPages(runningHeaderPages, [], { totalPages: 12 });
+  assertEq(C6, 'running-header-removed', runningDoc.finalText.includes('SİNAN MEYDAN'), false);
+  assertTrue(C6, 'running-header-body-kept', runningDoc.finalText.includes('Sayfa dokuz gövde metni'));
+  const rhChap1 = runningDoc.chapters.find(c => c.title === 'Birinci Kısım');
+  assertTrue(C6, 'running-header-toc-heading-preserved', Boolean(rhChap1) && runningDoc.words[rhChap1.wordIndex] === 'Birinci');
+
+  // Divider page: PRO JE / 1 / ÇAĞDAŞ TÜRKİYE PROJESİ + body -> no Projei, no PRO/JE, group starts at body's first word
+  const dividerPages = [
+    {
+      pdfPageNum: 2,
+      lines: [
+        { text: 'İÇİNDEKİLER', y: 740, fontSize: 16 },
+        { text: 'Ön söz ............................................ 4', y: 710, fontSize: 10 },
+        { text: 'PRO JE 1', y: 690, fontSize: 10 },
+        { text: 'ÇAĞDAŞ TÜRKİYE PROJESİ', y: 675, fontSize: 10 },
+        { text: 'Bir Ömür Boyu Planlanan Devrim .................... 7', y: 660, fontSize: 10 }
+      ]
+    },
+    {
+      pdfPageNum: 4,
+      lines: [
+        { text: 'Ön söz', y: 740, fontSize: 12 },
+        { text: 'Önsöz metni temiz bir cümle ile sona erer.', y: 700, fontSize: 10 },
+        { text: '4', y: 40, fontSize: 9 }
+      ]
+    },
+    {
+      pdfPageNum: 5,
+      lines: [
+        { text: 'Projei', y: 400, fontSize: 32 },
+        { text: 'ÇAĞDAŞ TÜRKİYE PROJESİ', y: 340, fontSize: 15 }
+      ]
+    },
+    {
+      pdfPageNum: 6,
+      lines: [
+        { text: 'Çağdaşlaşma süreci köklü bir devrim atılımıyla başlamıştır.', y: 700, fontSize: 10 },
+        { text: '6', y: 40, fontSize: 9 }
+      ]
+    },
+    {
+      pdfPageNum: 7,
+      lines: [
+        { text: 'Bir Ömür Boyu Planlanan Devrim', y: 730, fontSize: 12 },
+        { text: 'Atatürk Türkiye Cumhuriyetini bir gecede kurmamıştır.', y: 700, fontSize: 10 },
+        { text: '7', y: 40, fontSize: 9 }
+      ]
+    }
+  ];
+  const divDoc = assemblePdfDocumentFromRawPages(dividerPages, [], { totalPages: 10 });
+  assertEq(C6, 'divider-no-projei-token', divDoc.words.some(w => /^projei$/i.test(w)), false);
+  assertEq(C6, 'divider-no-pro-or-je-token', divDoc.words.some(w => /^(?:pro|je)$/i.test(w)), false);
+  const divGroupChap = divDoc.chapters.find(c => c.title === 'PROJE 1 · ÇAĞDAŞ TÜRKİYE PROJESİ');
+  assertTrue(C6, 'divider-group-starts-at-body-first-word', Boolean(divGroupChap) && divDoc.words[divGroupChap.wordIndex] === 'Çağdaşlaşma');
+
+  // Glued footnote filtering (same fontSize in lower half)
+  assertEq(C6, 'footnote-glued-22let-filtered', isFootnoteStartLine({ text: '218 Selçukludönemindehiçbirzamanlaiklikdiyebirkavramyoktur.', fontSize: 10 }, 10, true), true);
+  assertEq(C6, 'footnote-age-filtered', isFootnoteStartLine({ text: '102 age.,s.64.', fontSize: 10 }, 10, true), true);
+  assertEq(C6, 'footnote-normal-body-kept', isFootnoteStartLine({ text: '218 öğrenci okuldan başarıyla mezun olmuştur.', fontSize: 10 }, 10, true), false);
+
+  // Colon + split uppercase OCR repair
+  assertEq(C6, 'colon-split-capital', repairBrokenTokens('Tuğrul Bey’den Atatürk’e Uzanan Çizgi:L aiklik'), 'Tuğrul Bey’den Atatürk’e Uzanan Çizgi: Laiklik');
+
+  // splitPreTokenizedWords exact identity
+  const sampleTokens = ['Neden', 'AKL-I', 'KEMAL?', '1911-1922', 'yılları', 'Kemalizm', 've', 'devrim.'];
+  const joinedBack = sampleTokens.join(' ');
+  const splitBack = splitPreTokenizedWords(joinedBack);
+  assertEq(C6, 'splitPreTokenizedWords-len', splitBack.length, sampleTokens.length);
+  assertEq(C6, 'splitPreTokenizedWords-exact', JSON.stringify(splitBack), JSON.stringify(sampleTokens));
+
+  // Stray OCR junk line/page removal while preserving 've' and '1923.'
+  const strayOcrPages = [
+    {
+      pdfPageNum: 1,
+      lines: [
+        { text: 'I', y: 400, fontSize: 10 }
+      ]
+    },
+    {
+      pdfPageNum: 2,
+      lines: [
+        { text: '_ 9', y: 450, fontSize: 10 },
+        { text: 'M', y: 435, fontSize: 20 },
+        { text: '___ 1', y: 420, fontSize: 12 }
+      ]
+    },
+    {
+      pdfPageNum: 3,
+      lines: [
+        { text: 'r ./', y: 740, fontSize: 10 },
+        { text: 'Bir askeri strateji dehası olan komutan.', y: 710, fontSize: 10 },
+        { text: 've', y: 690, fontSize: 10 },
+        { text: '1923.', y: 670, fontSize: 10 }
+      ]
+    }
+  ];
+  const strayDoc = assemblePdfDocumentFromRawPages(strayOcrPages, [], { totalPages: 3 });
+  assertEq(C6, 'stray-ocr-first-word-body', strayDoc.words[0], 'Bir');
+  assertEq(C6, 'stray-ocr-no-r', strayDoc.words.includes('r'), false);
+  assertEq(C6, 'stray-ocr-no-I', strayDoc.words.includes('I'), false);
+  assertEq(C6, 'stray-ocr-no-M', strayDoc.words.includes('M'), false);
+  assertTrue(C6, 'stray-ocr-keeps-ve-and-1923', strayDoc.words.includes('ve') && strayDoc.words.includes('1923.'));
 
   return results;
 }

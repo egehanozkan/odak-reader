@@ -6,6 +6,15 @@
 import { trLower, isDecimalOrAbbreviation } from './turkish-text.js';
 
 /**
+ * Splits a pre-tokenized content string back into its exact word array
+ * without running repairBrokenTokens again (O(n), zero drift).
+ */
+export function splitPreTokenizedWords(content) {
+  if (!content) return [];
+  return String(content).trim().split(/\s+/).filter(Boolean);
+}
+
+/**
  * Optimal Recognition Point (ORP) calculated strictly over the alphabetic/numeric
  * core of the word so leading/trailing punctuation never skews center focus.
  */

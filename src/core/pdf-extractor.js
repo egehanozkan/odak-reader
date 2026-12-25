@@ -22,6 +22,8 @@ import {
   EN_FLEX_TWO_LETTER
 } from './turkish-text.js';
 
+export const PARSER_VERSION = 2;
+
 const PDF_EN_TWO_LETTER_GUARD = new Set([
   'am', 'an', 'as', 'at', 'be', 'by', 'do', 'go', 'he', 'hi', 'if',
   'in', 'is', 'it', 'me', 'my', 'no', 'of', 'oh', 'ok', 'on', 'or',
@@ -114,21 +116,32 @@ export function computeAdaptiveSpaceThreshold(ratios) {
   if (valid.length < 12) return 0.24;
 
   const sorted = [...valid].sort((a, b) => a - b);
+  const n = sorted.length;
+  const prefixSum = new Float64Array(n + 1);
+  const prefixSq = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) {
+    const v = sorted[i];
+    prefixSum[i + 1] = prefixSum[i] + v;
+    prefixSq[i + 1] = prefixSq[i] + v * v;
+  }
+  const totalSum = prefixSum[n];
+  const totalSq = prefixSq[n];
+
   let bestThreshold = 0.24;
   let bestSse = Infinity;
   let bestGap = 0;
 
-  for (let k = 2; k < sorted.length - 2; k++) {
+  for (let k = 2; k < n - 2; k++) {
     if (sorted[k] === sorted[k - 1]) continue;
-    const left = sorted.slice(0, k);
-    const right = sorted.slice(k);
-    const meanL = left.reduce((a, b) => a + b, 0) / left.length;
-    const meanR = right.reduce((a, b) => a + b, 0) / right.length;
+    const sumL = prefixSum[k];
+    const sumR = totalSum - sumL;
+    const meanL = sumL / k;
+    const meanR = sumR / (n - k);
     if (meanR - meanL < 0.08) continue;
 
-    let sse = 0;
-    for (let i = 0; i < left.length; i++) sse += Math.pow(left[i] - meanL, 2);
-    for (let j = 0; j < right.length; j++) sse += Math.pow(right[j] - meanR, 2);
+    const sseL = prefixSq[k] - k * meanL * meanL;
+    const sseR = (totalSq - prefixSq[k]) - (n - k) * meanR * meanR;
+    const sse = sseL + sseR;
 
     if (sse < bestSse) {
       bestSse = sse;
@@ -162,6 +175,7 @@ export function isPublisherOrBioPage(pageText, linesOrPageNum, maybePageNum) {
   const secondaryTriggers = [
     'baskı ve cilt', 'kapak tasarım', 'sayfa tasarım', 'yayına hazırlayan',
     'matbaa', 'kitabevi yayın', 'tel :', 'tel:', 'faks :', 'faks:', 'yayımlanmış eserleri',
+    'eserleri şunlardır', 'kitapları şunlardır', 'yükseköğrenimini', 'mezun oldu', 'www.',
     'doğdu. ilk ve orta öğrenimini', 'copyright ©', 'printed in'
   ];
 
@@ -171,6 +185,10 @@ export function isPublisherOrBioPage(pageText, linesOrPageNum, maybePageNum) {
   secondaryTriggers.forEach(t => { if (lower.includes(t)) totalCount++; });
 
   if (strongCount >= 1 && totalCount >= 2) return true;
+  const isAuthorBioWithBiblio =
+    lower.includes('doğdu') &&
+    (lower.includes('yayımlanmış eserleri') || lower.includes('eserleri şunlardır') || lower.includes('ilk ve orta öğrenimini'));
+  if (isAuthorBioWithBiblio && pageNum <= 10) return true;
   const wordCount = (pageText || '').trim().split(/\s+/).filter(Boolean).length;
   return totalCount >= 3 && wordCount < 320;
 }
@@ -242,8 +260,20 @@ export function isFootnoteStartLine(lineObj, medianFontSize, isLowerHalf) {
   if (isLowerHalf && medianFontSize > 0 && lineObj.fontSize < medianFontSize * 0.92) {
     return true;
   }
-  if (isLowerHalf && /^\d{1,3}[.)]\s+[A-ZĞÜŞİÖÇ]/.test(trimmed) && /(a\.g\.e|bkz\.|çev\.|yayınları|kitabevi|basımevi|cilt|sayfa|s\.\s*\d)/i.test(trimmed)) {
-    return true;
+  if (isLowerHalf && /^\d{1,3}\s?\S/.test(trimmed)) {
+    if (/^\d{1,3}\s*(?:age\.|a\.g\.e|agm|bkz\.?|ibid|aynı eser)/i.test(trimmed)) {
+      return true;
+    }
+    if (/[a-zA-ZğüşıöçĞÜŞİÖÇ]{22,}/.test(trimmed)) {
+      return true;
+    }
+    if (/(a\.g\.e|bkz\.|çev\.|yayınları|yayın|kitabevi|basımevi|cilt|sayfa|s\.\s*\d|bas\.,)/i.test(trimmed)) {
+      return true;
+    }
+    // Glued OCR footnote like "33BediaAkarsu,AtatürkDevrimiveTemelleri,3.bas.,İstanbul,2003,s.180"
+    if (/^\d{1,3}[A-ZĞÜŞİÖÇ][a-zğüşıöç]+[A-ZĞÜŞİÖÇ]/.test(trimmed)) {
+      return true;
+    }
   }
   return false;
 }
@@ -489,7 +519,11 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
   let lastGroupHeaderEntry = null;
 
   function applyTocGroupHeader(groupText) {
-    const cleanGroup = cleanTocTitleText(groupText, repairOpts);
+    const trimmedRaw = String(groupText || '').trim();
+    const numberedLabelMatch = trimmedRaw.match(/^(pro\s*je|bölüm|kısım|cilt|kitap)\s*(\d+)$/i);
+    const cleanGroup = numberedLabelMatch
+      ? `${numberedLabelMatch[1].replace(/\s+/g, '').toUpperCase()} ${numberedLabelMatch[2]}`
+      : cleanTocTitleText(trimmedRaw, repairOpts);
     if (!cleanGroup) return;
     if (
       lastGroupHeaderEntry &&
@@ -526,6 +560,16 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
       nonTocStreakAfterToc = 0;
       lastTocPdfPage = i;
 
+      // If this TOC page clearly uses dotted/geometric page numbers, forbid loose trailing-number parsing
+      // so group labels like "PRO JE 1" are never misread as page 1.
+      let strictEntryCountOnPage = 0;
+      for (let m = 0; m < p.lines.length; m++) {
+        if (parseTocLineEntry(p.lines[m], totalPages, false)) {
+          strictEntryCountOnPage++;
+        }
+      }
+      const allowTrailingOnThisTocPage = strictEntryCountOnPage < 3;
+
       for (let k = 0; k < p.lines.length; k++) {
         const lineObj = p.lines[k];
         const lineStr = lineObj.text.trim();
@@ -533,7 +577,7 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
         if (/^(?:içindekiler|fihrist|contents|table of contents)$/i.test(trLower(lineStr))) continue;
         if (/^\d{1,4}$/.test(lineStr)) continue;
 
-        const parsedEntry = parseTocLineEntry(lineObj, totalPages, true);
+        const parsedEntry = parseTocLineEntry(lineObj, totalPages, allowTrailingOnThisTocPage);
         if (parsedEntry) {
           const rawCombined = pendingTitlePrefix
             ? `${pendingTitlePrefix} ${parsedEntry.title}`
@@ -569,6 +613,13 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
             });
           }
         } else {
+          const numberedGroupRaw = lineStr.match(/^(pro\s*je|bölüm|kısım|cilt|kitap)\s*(\d+)$/i);
+          if (numberedGroupRaw) {
+            pendingTitlePrefix = '';
+            applyTocGroupHeader(`${numberedGroupRaw[1].replace(/\s+/g, '').toUpperCase()} ${numberedGroupRaw[2]}`);
+            continue;
+          }
+
           const cleanLine = cleanTocTitleText(lineStr, repairOpts);
           if (!cleanLine) continue;
 
@@ -585,7 +636,8 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
           const upperLetters = cleanLine.match(/[A-ZĞÜŞİÖÇ]/g) || [];
           const upperRatio = allLetters.length > 0 ? upperLetters.length / allLetters.length : 0;
           const isAllCaps = allLetters.length >= 3 && upperRatio >= 0.85;
-          const isExplicitSectionHeader = /^(?:giriş|önsöz|ön söz|sunuş|sonuç|sonsöz|(?:proje|bölüm|kısım|cilt|kitap)\s*\d+)$/i.test(trLower(cleanLine));
+          const compactClean = trLower(cleanLine).replace(/\s+/g, '');
+          const isExplicitSectionHeader = /^(?:giriş|önsöz|sunuş|sonuç|sonsöz|(?:proje|bölüm|kısım|cilt|kitap)\d+)$/i.test(compactClean);
 
           if (isAllCaps || isExplicitSectionHeader) {
             pendingTitlePrefix = '';
@@ -630,6 +682,38 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
     ? allLongLineFontSizes[Math.floor(allLongLineFontSizes.length / 2)]
     : 10;
 
+  // Assign expected page bounds to group headers from their surrounding numbered TOC entries
+  for (let t = 0; t < tocEntries.length; t++) {
+    const te = tocEntries[t];
+    if (te.isGroupHeader && !te.page) {
+      let prevP = 1;
+      for (let b = t - 1; b >= 0; b--) {
+        if (tocEntries[b].page) { prevP = tocEntries[b].page; break; }
+      }
+      let nextP = null;
+      for (let f = t + 1; f < tocEntries.length; f++) {
+        if (tocEntries[f].page) { nextP = tocEntries[f].page; break; }
+      }
+      te._minPage = prevP;
+      te._maxPage = nextP || totalPages;
+      te._expectedPage = nextP || prevP;
+    }
+  }
+
+  function isPageCompatibleWithTocEntry(te, displayPageNum, pdfPageNum) {
+    if (!te) return false;
+    if (te.page) {
+      return Math.abs(displayPageNum - te.page) <= 8 || Math.abs(pdfPageNum - te.page) <= 15;
+    }
+    if (te.isGroupHeader) {
+      const minP = Math.max(1, (te._minPage || 1) - 2);
+      const maxP = (te._maxPage || totalPages) + 4;
+      return (displayPageNum >= minP && displayPageNum <= maxP) ||
+        (pdfPageNum >= minP && pdfPageNum <= maxP + 10);
+    }
+    return true;
+  }
+
   const knownHeadingNorms = new Set();
   const tocNormMap = new Map();
   tocEntries.forEach(te => {
@@ -652,8 +736,46 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
     }
   });
 
-  // PASS 2: Filter junk front-matter, footnotes, captions while PRESERVING Preface/Önsöz
-  let fullText = '';
+  // PASS 1.5: Detect repeated running headers/footers across non-TOC pages (>= 4 occurrences)
+  const topHeaderCounts = new Map();
+  const bottomFooterCounts = new Map();
+  const normalizeHeaderCandidate = (txt) => {
+    if (!txt) return '';
+    const stripped = String(txt).replace(/\d+/g, '').trim();
+    if (!stripped) return '';
+    const norm = normalizeForMatch(stripped);
+    return (norm.length >= 2 && norm.length <= 80) ? norm : '';
+  };
+
+  for (let idx = 0; idx < rawPages.length; idx++) {
+    const p = rawPages[idx];
+    if (p.isToc || !p.lines || p.lines.length < 3) continue;
+    let firstNonNumIdx = -1;
+    let lastNonNumIdx = -1;
+    for (let k = 0; k < p.lines.length; k++) {
+      const t = (p.lines[k].text || '').trim();
+      if (t && !/^\d{1,4}$/.test(t)) {
+        if (firstNonNumIdx === -1) firstNonNumIdx = k;
+        lastNonNumIdx = k;
+      }
+    }
+    if (firstNonNumIdx >= 0) {
+      const topNorm = normalizeHeaderCandidate(p.lines[firstNonNumIdx].text);
+      if (topNorm) topHeaderCounts.set(topNorm, (topHeaderCounts.get(topNorm) || 0) + 1);
+    }
+    if (lastNonNumIdx > firstNonNumIdx) {
+      const botNorm = normalizeHeaderCandidate(p.lines[lastNonNumIdx].text);
+      if (botNorm) bottomFooterCounts.set(botNorm, (bottomFooterCounts.get(botNorm) || 0) + 1);
+    }
+  }
+
+  const runningTopHeaders = new Set();
+  topHeaderCounts.forEach((cnt, norm) => { if (cnt >= 4) runningTopHeaders.add(norm); });
+  const runningBottomFooters = new Set();
+  bottomFooterCounts.forEach((cnt, norm) => { if (cnt >= 4) runningBottomFooters.add(norm); });
+
+  // PASS 2: Filter junk front-matter, running headers/footers, dividers, footnotes, captions while PRESERVING Preface/Önsöz
+  const allFinalWords = [];
   let runningWordCount = 0;
   const pageBreakIndices = [];
   const printedPageToWordIdx = new Map();
@@ -680,6 +802,19 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
         printedPageNum = parseInt(firstLine, 10);
       }
     }
+    const displayPageNum = printedPageNum || i;
+
+    let firstNonNumIdx = -1;
+    let lastNonNumIdx = -1;
+    if (lines.length >= 3) {
+      for (let k = 0; k < lines.length; k++) {
+        const t = (lines[k].text || '').trim();
+        if (t && !/^\d{1,4}$/.test(t)) {
+          if (firstNonNumIdx === -1) firstNonNumIdx = k;
+          lastNonNumIdx = k;
+        }
+      }
+    }
 
     const effectiveBodyFs = globalBodyFontSize > 0 ? globalBodyFontSize : (p.medianFontSize || 10);
     const pageSpanY = Math.max(100, (p.maxY || 800) - (p.minY || 0));
@@ -695,6 +830,33 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
 
       if ((lineIdx === 0 || lineIdx === lines.length - 1) && /^\d{1,4}$/.test(line)) {
         continue;
+      }
+
+      if (smartPdfClean) {
+        const nonSpaceLen = line.replace(/\s+/g, '').length;
+        const hasDigit = /\d/.test(line);
+        const letterCount = (line.match(/[a-zA-ZğüşıöçĞÜŞİÖÇ]/g) || []).length;
+        if (nonSpaceLen <= 4 && !hasDigit && letterCount <= 1 && !/^[Oo][.,;:!?]?$/.test(line)) {
+          continue;
+        }
+      }
+
+      // Drop confirmed running header/footer unless it is a TOC heading on its expected page
+      if (smartPdfClean && (lineIdx === firstNonNumIdx || lineIdx === lastNonNumIdx)) {
+        const candNorm = normalizeHeaderCandidate(line);
+        const isRunning =
+          (lineIdx === firstNonNumIdx && candNorm && runningTopHeaders.has(candNorm)) ||
+          (lineIdx === lastNonNumIdx && candNorm && runningBottomFooters.has(candNorm));
+        if (isRunning) {
+          const lineNormFull = normalizeForMatch(line);
+          const matchedTocList = tocNormMap.get(lineNormFull) || tocNormMap.get(candNorm);
+          const isRealTocHeadingHere = Boolean(
+            matchedTocList && matchedTocList.some(e => isPageCompatibleWithTocEntry(e, displayPageNum, i))
+          );
+          if (!isRealTocHeadingHere) {
+            continue;
+          }
+        }
       }
 
       const isLowerHalf = ((p.maxY || 800) - (lineObj.y || 400)) > pageSpanY * 0.40;
@@ -729,76 +891,191 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
 
     if (filteredLineObjs.length === 0) continue;
 
-    // Divider page containing only a group title
-    const preCleanCheck = filteredLineObjs.map(o => o.text).join(' ').trim();
-    if (tokenizeText(preCleanCheck, 500000, repairOpts).length <= 10 && preCleanCheck === trUpper(preCleanCheck)) {
-      const divNorm = normalizeForMatch(preCleanCheck);
-      if (divNorm && tocNormMap.has(divNorm)) {
-        tocNormMap.get(divNorm).forEach(te => {
-          if (te.wordIndex === null) te.wordIndex = runningWordCount;
-          if (!te.page) te.page = printedPageNum || i;
-        });
+    if (smartPdfClean) {
+      const filteredJoined = filteredLineObjs.map(o => o.text).join(' ').trim();
+      const totalFilteredLetters = (filteredJoined.match(/[a-zA-ZğüşıöçĞÜŞİÖÇ]/g) || []).length;
+      if (totalFilteredLetters <= 4 && !/[a-zA-ZğüşıöçĞÜŞİÖÇ]{3,}/.test(filteredJoined)) {
+        continue;
       }
-      continue;
     }
 
-    const displayPageNum = printedPageNum || i;
+    // Divider page detection (e.g. "PROJE 1 / ÇAĞDAŞ TÜRKİYE PROJESİ" or OCR "Projei / ÇAĞDAŞ TÜRKİYE PROJESİ")
+    const isDecorativeLabelLine = (txt) => {
+      const t = String(txt || '').trim();
+      return /^(?:pro\s*je[i1l!]?|proje[i1l!]?)(?:\s+\d{1,2})?$/i.test(t) ||
+        /^(?:bölüm|kısım|cilt|kitap)\s+\d{1,2}$/i.test(t) ||
+        /^\d{1,2}$/.test(t);
+    };
+    const preCleanCheck = filteredLineObjs.map(o => o.text).join(' ').trim();
+    const preWordCount = preCleanCheck.split(/\s+/).filter(Boolean).length;
+    const hasDecorativeLabel = filteredLineObjs.length <= 6 && isDecorativeLabelLine(filteredLineObjs[0].text);
+    const isDividerPage =
+      filteredLineObjs.length <= 6 &&
+      preWordCount <= 18 &&
+      (hasDecorativeLabel || preCleanCheck === trUpper(preCleanCheck));
+
+    if (isDividerPage) {
+      const nonLabelText = filteredLineObjs
+        .filter(o => !isDecorativeLabelLine(o.text))
+        .map(o => o.text.trim())
+        .join(' ')
+        .trim();
+      const nonLabelNorm = normalizeForMatch(nonLabelText);
+      const fullDivNorm = normalizeForMatch(preCleanCheck);
+      let matchedDivider = false;
+
+      [nonLabelNorm, fullDivNorm].forEach(candNorm => {
+        if (candNorm && tocNormMap.has(candNorm)) {
+          tocNormMap.get(candNorm).forEach(te => {
+            if (te.wordIndex === null && isPageCompatibleWithTocEntry(te, displayPageNum, i)) {
+              te.wordIndex = runningWordCount;
+              if (!te.page) te.page = displayPageNum;
+              matchedDivider = true;
+            }
+          });
+        }
+      });
+
+      // Fallback for divider pages with extra parenthetical subtitle (e.g. PROJE 6) or broken lines:
+      if (!matchedDivider) {
+        const compatibleGroup = tocEntries.find(te =>
+          te.isGroupHeader &&
+          te.wordIndex === null &&
+          isPageCompatibleWithTocEntry(te, displayPageNum, i) &&
+          (
+            (nonLabelNorm && normalizeForMatch(te.title).includes(nonLabelNorm)) ||
+            (nonLabelNorm && nonLabelNorm.includes(normalizeForMatch(te.title.split('·')[1] || te.title))) ||
+            hasDecorativeLabel
+          )
+        );
+        if (compatibleGroup) {
+          compatibleGroup.wordIndex = runningWordCount;
+          if (!compatibleGroup.page) compatibleGroup.page = displayPageNum;
+          matchedDivider = true;
+        }
+      }
+
+      if (matchedDivider || hasDecorativeLabel) {
+        continue;
+      }
+    }
+
     const keptBodyLines = [];
+    const pendingHeadingMatches = [];
     let lPtr = 0;
 
     while (lPtr < filteredLineObjs.length) {
       const curLineObj = filteredLineObjs[lPtr];
       const curTrim = curLineObj.text.trim();
+      if (isDecorativeLabelLine(curTrim)) {
+        const lblMatch = curTrim.match(/^(?:pro\s*je|proje)\s*(\d+)$/i);
+        const compatibleGrp = tocEntries.find(te =>
+          te.isGroupHeader &&
+          te.wordIndex === null &&
+          isPageCompatibleWithTocEntry(te, displayPageNum, i) &&
+          (!lblMatch || normalizeForMatch(te.title).startsWith(`proje ${lblMatch[1]}`))
+        );
+        if (compatibleGrp) {
+          pendingHeadingMatches.push({ entry: compatibleGrp, lineOffset: keptBodyLines.length });
+        }
+        lPtr++;
+        continue;
+      }
       const norm1 = normalizeForMatch(curTrim);
       const norm2 = (lPtr + 1 < filteredLineObjs.length)
         ? normalizeForMatch(curTrim + ' ' + filteredLineObjs[lPtr + 1].text.trim())
         : '';
 
-      if (norm2 && tocNormMap.has(norm2)) {
+      const isNumberedListProse = /^\d+\.\s+/.test(curTrim);
+
+      if (!isNumberedListProse && norm2 && tocNormMap.has(norm2)) {
         const matchedList = tocNormMap.get(norm2);
-        const targetEntry = matchedList.find(e => e.wordIndex === null) || matchedList[0];
-        if (targetEntry && targetEntry.wordIndex === null) {
-          targetEntry.wordIndex = runningWordCount;
-          if (!targetEntry.page) targetEntry.page = displayPageNum;
+        const targetEntry = matchedList.find(e => e.wordIndex === null && isPageCompatibleWithTocEntry(e, displayPageNum, i));
+        if (targetEntry) {
+          pendingHeadingMatches.push({ entry: targetEntry, lineOffset: keptBodyLines.length });
+          lPtr += 2;
+          continue;
         }
-        lPtr += 2;
-        continue;
       }
 
-      if (norm1 && (tocNormMap.has(norm1) || knownHeadingNorms.has(norm1))) {
-        if (tocNormMap.has(norm1)) {
-          const matchedList = tocNormMap.get(norm1);
-          const targetEntry = matchedList.find(e => e.wordIndex === null) || matchedList[0];
-          if (targetEntry && targetEntry.wordIndex === null) {
-            targetEntry.wordIndex = runningWordCount;
-            if (!targetEntry.page) targetEntry.page = displayPageNum;
-          }
+      if (!isNumberedListProse && norm1 && tocNormMap.has(norm1)) {
+        const matchedList = tocNormMap.get(norm1);
+        const targetEntry = matchedList.find(e => e.wordIndex === null && isPageCompatibleWithTocEntry(e, displayPageNum, i));
+        if (targetEntry) {
+          pendingHeadingMatches.push({ entry: targetEntry, lineOffset: keptBodyLines.length });
+          lPtr++;
+          continue;
         }
-        lPtr++;
-        continue;
+        // Only strip repeated running heading lines if they are actually near that heading's page
+        const anyNearPage = matchedList.some(e => isPageCompatibleWithTocEntry(e, displayPageNum, i));
+        if (anyNearPage && curTrim.length < 90) {
+          lPtr++;
+          continue;
+        }
       }
 
       keptBodyLines.push(curTrim);
-      runningWordCount += tokenizeText(curTrim, 500000, repairOpts).length;
       lPtr++;
     }
 
-    if (keptBodyLines.length === 0) continue;
+    if (keptBodyLines.length === 0) {
+      pendingHeadingMatches.forEach(({ entry }) => {
+        if (entry.wordIndex === null) {
+          entry.wordIndex = runningWordCount;
+          if (!entry.page) entry.page = displayPageNum;
+        }
+      });
+      continue;
+    }
 
-    const joinedBodyCheck = keptBodyLines.join(' ').trim();
-    let cleanedPage = repairBrokenTokens(
-      joinedBodyCheck
+    const cleanPageChunk = (rawChunk, doRepair = true) => {
+      const base = rawChunk
         .replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ])-[\r\n\s]+([a-zA-ZğüşıöçĞÜŞİÖÇ])/g, '$1$2')
         .replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ])-\s+\d{1,4}\s+([a-zA-ZğüşıöçĞÜŞİÖÇ])/g, '$1$2')
         .replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ0-9.,;!?])\*{1,3}(?=\s|$)/g, '$1')
         .replace(/\s{2,}/g, ' ')
-        .trim(),
-      repairOpts
-    );
+        .trim();
+      return doRepair ? repairBrokenTokens(base, repairOpts) : base;
+    };
 
-    if (!cleanedPage) continue;
+    const joinedBodyCheck = keptBodyLines.join(' ').trim();
+    const cleanedPage = cleanPageChunk(joinedBodyCheck, false);
 
-    const startWordIdx = tokenizeText(fullText, 500000, repairOpts).length;
+    if (!cleanedPage) {
+      pendingHeadingMatches.forEach(({ entry }) => {
+        if (entry.wordIndex === null) {
+          entry.wordIndex = runningWordCount;
+          if (!entry.page) entry.page = displayPageNum;
+        }
+      });
+      continue;
+    }
+
+    let pageTokens = tokenizeText(cleanedPage, 500000, repairOpts);
+    if (pageTokens.length === 0) {
+      pendingHeadingMatches.forEach(({ entry }) => {
+        if (entry.wordIndex === null) {
+          entry.wordIndex = runningWordCount;
+          if (!entry.page) entry.page = displayPageNum;
+        }
+      });
+      continue;
+    }
+
+    // Cross-page hyphen join directly on allFinalWords so indices NEVER drift
+    if (allFinalWords.length > 0 && allFinalWords[allFinalWords.length - 1].endsWith('-')) {
+      const prevHyphenWord = allFinalWords[allFinalWords.length - 1];
+      if (/^[a-zA-ZğüşıöçĞÜŞİÖÇ]+-$/.test(prevHyphenWord)) {
+        if (/^\d{1,4}$/.test(pageTokens[0]) && pageTokens.length > 1) {
+          pageTokens.shift();
+        }
+        if (pageTokens.length > 0 && /^[a-zA-ZğüşıöçĞÜŞİÖÇ]/.test(pageTokens[0])) {
+          allFinalWords[allFinalWords.length - 1] = prevHyphenWord.slice(0, -1) + pageTokens.shift();
+        }
+      }
+    }
+
+    const startWordIdx = allFinalWords.length;
     pageBreakIndices.push({ wordIndex: startWordIdx, pageNumber: displayPageNum });
     if (printedPageNum && !printedPageToWordIdx.has(printedPageNum)) {
       printedPageToWordIdx.set(printedPageNum, startWordIdx);
@@ -807,15 +1084,24 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
       pdfPageToWordIdx.set(i, startWordIdx);
     }
 
-    if (fullText.trimEnd().endsWith('-')) {
-      fullText = fullText.trimEnd().slice(0, -1);
-      cleanedPage = cleanedPage.replace(/^\d{1,4}\s+/, '');
-      fullText += cleanedPage + ' ';
-    } else {
-      fullText += cleanedPage + ' ';
+    // Resolve exact wordIndex for any TOC headings matched on this page
+    pendingHeadingMatches.forEach(({ entry, lineOffset }) => {
+      if (entry.wordIndex !== null) return;
+      if (lineOffset === 0) {
+        entry.wordIndex = startWordIdx;
+      } else {
+        const prefixClean = cleanPageChunk(keptBodyLines.slice(0, lineOffset).join(' '));
+        const prefixWords = prefixClean ? tokenizeText(prefixClean, 500000, repairOpts).length : 0;
+        entry.wordIndex = startWordIdx + prefixWords;
+      }
+      if (!entry.page) entry.page = displayPageNum;
+    });
+
+    for (let pt = 0; pt < pageTokens.length; pt++) {
+      allFinalWords.push(pageTokens[pt]);
     }
 
-    const endWordIdx = tokenizeText(fullText, 500000, repairOpts).length;
+    const endWordIdx = allFinalWords.length;
     runningWordCount = endWordIdx;
 
     pageRecords.push({
@@ -828,17 +1114,7 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
     });
   }
 
-  const finalText = repairBrokenTokens(
-    fullText
-      .replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ])-\s+\d{1,4}\s+([a-zA-ZğüşıöçĞÜŞİÖÇ])/g, '$1$2')
-      .replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ])-[\r\n\s]+([a-zA-ZğüşıöçĞÜŞİÖÇ])/g, '$1$2')
-      .replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ0-9.,;!?])\*{1,3}(?=\s|$)/g, '$1')
-      .replace(/\s{2,}/g, ' ')
-      .trim(),
-    repairOpts
-  );
-
-  const allFinalWords = tokenizeText(finalText, 500000, repairOpts);
+  const finalText = allFinalWords.join(' ');
 
   // PASS 3: Resolve TOC Chapter Word Indices strictly from tocEntries
   const offsets = pageRecords
@@ -977,8 +1253,8 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
       if (bestWordIdx === null && pageRecords.length > 0) {
         const targetPage = entry.page || 1;
         const lastAvailablePage = pageRecords[pageRecords.length - 1].displayPageNum || 1;
-        // Drop back-matter entries pointing far past available pages if unresolved
-        if (eIdx > 0 && targetPage > lastAvailablePage + 10) {
+        // Drop entries pointing past the available pages instead of clamping them onto the last page
+        if (eIdx > 0 && targetPage > lastAvailablePage + 3) {
           continue;
         }
         const closest = pageRecords.find(r => r.displayPageNum >= targetPage) || pageRecords[pageRecords.length - 1];
@@ -1098,23 +1374,10 @@ export async function parsePdfArrayBuffer(arrayBuffer, options = {}, onProgress 
     const page = await pdf.getPage(i);
     const content = await page.getTextContent();
 
-    let pageHasImages = false;
-    try {
-      const ops = await page.getOperatorList();
-      if (ops && ops.fnArray && typeof pdfjsLib.OPS === 'object') {
-        const imgOps = [
-          pdfjsLib.OPS.paintImageXObject,
-          pdfjsLib.OPS.paintInlineImageXObject,
-          pdfjsLib.OPS.paintJpegXObject
-        ].filter(Boolean);
-        pageHasImages = ops.fnArray.some(fn => imgOps.includes(fn));
-      }
-    } catch (e) {}
-
     const structured = extractStructuredLinesFromPage(content);
     rawPages.push({
       pdfPageNum: i,
-      pageHasImages,
+      pageHasImages: false,
       ...structured
     });
   }

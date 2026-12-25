@@ -12,6 +12,7 @@ import {
   tokenizeText,
   cleanTocTitleText
 } from '../core/turkish-text.js';
+import { splitPreTokenizedWords } from '../core/rsvp-engine.js';
 
 export const INITIAL_SAMPLE_TEXTS = [
   {
@@ -65,8 +66,12 @@ export function sanitizeSavedBook(book) {
     return book;
   }
   if (book.content) {
-    book.content = repairBrokenTokens(book.content);
-    book.totalWords = tokenizeText(book.content).length;
+    if (book.preTokenized && (book.parserVersion || 1) >= 2) {
+      book.totalWords = splitPreTokenizedWords(book.content).length;
+    } else {
+      book.content = repairBrokenTokens(book.content);
+      book.totalWords = tokenizeText(book.content).length;
+    }
   }
   if (Array.isArray(book.chapters) && book.chapters.length > 0) {
     if (book.id === 'sample-siir-ritim' || book.chapters.every(c => c.group === 'ŞİİR / DİZELER')) {

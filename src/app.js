@@ -15,6 +15,7 @@ import {
 import { extractChaptersFromPlainText } from './core/toc-detector.js';
 
 import {
+  PARSER_VERSION,
   parsePdfArrayBuffer,
   parseDocxArrayBuffer,
   parseEpubArrayBuffer,
@@ -22,6 +23,7 @@ import {
 } from './core/pdf-extractor.js';
 
 import {
+  splitPreTokenizedWords,
   calculateOrp,
   findSentenceStartIndex,
   computeWordDelayMs,
@@ -76,6 +78,8 @@ const AppState = {
   timerId: null,
   countdownTimerId: null,
   uploadedFileContent: null,
+  uploadedFileWords: null,
+  uploadedSourceType: null,
   wpm: 450,
   theme: 'slate',
   font: 'sans',
@@ -377,10 +381,14 @@ function applyFontSize(sizeStr) {
 
 function applyOrpColor(colorHex) {
   AppState.orpColor = colorHex;
-  if (colorHex === 'monochrome') {
-    document.documentElement.style.setProperty('--orp-color', 'var(--text-main)');
+  const targetEl = document.body || document.documentElement;
+  if (document.body) {
+    document.documentElement.style.removeProperty('--orp-color');
+  }
+  if (colorHex === 'monochrome' || colorHex === 'none') {
+    targetEl.style.setProperty('--orp-color', 'var(--text-main)');
   } else {
-    document.documentElement.style.setProperty('--orp-color', colorHex);
+    targetEl.style.setProperty('--orp-color', colorHex);
   }
 
   document.querySelectorAll('.orp-color-btn').forEach(btn => {
@@ -488,6 +496,11 @@ function renderLibrary() {
       ? Math.min(100, Math.round((book.progressIndex / book.totalWords) * 100))
       : 0;
     const chapterCount = book.chapters ? book.chapters.length : 0;
+    const isOutdatedParser =
+      !String(book.id || '').startsWith('sample-') &&
+      Array.isArray(book.pageBreakIndices) &&
+      book.pageBreakIndices.length > 0 &&
+      (book.parserVersion || 1) < PARSER_VERSION;
 
     const card = document.createElement('div');
     card.className = 'p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-neutral-700 transition cursor-pointer';
@@ -505,6 +518,7 @@ function renderLibrary() {
             <span>%${percent} okundu</span>
             ${chapterCount > 0 ? `<span>•</span><span class="text-[var(--orp-color)] font-medium">${chapterCount} başlık</span>` : ''}
           </div>
+          ${isOutdatedParser ? '<div class="mt-1 text-[10px] text-[var(--text-muted)] opacity-80">Eski sürümle işlendi · daha temiz sonuç için yeniden yükleyin</div>' : ''}
         </div>
         <button class="btn-delete-book p-1.5 text-neutral-600 hover:text-red-400 transition" title="Sil" data-id="${book.id}">
           <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
@@ -825,9 +839,17 @@ function updateEtaDisplay() {
   }
 }
 
+function getBookWords(book) {
+  if (!book || !book.content) return [];
+  if (book.preTokenized) {
+    return splitPreTokenizedWords(book.content);
+  }
+  return tokenizeText(book.content);
+}
+
 function openReader(book, targetWordIndex = null, autoStart = false, triggerCountdown = false) {
   AppState.activeBook = book;
-  AppState.words = tokenizeText(book.content);
+  AppState.words = getBookWords(book);
   AppState.quoteFlags = computeQuoteFlags(AppState.words);
   AppState.sessionWordsCount = 0;
   activeReadingTimer.reset();
@@ -1123,15 +1145,54 @@ function openTocModal() {
   let activeBtnElem = null;
 
   chapters.forEach(chap => {
+    const pureTitle = cleanTocTitleText(chap.title);
+    const pureGroup = chap.group ? cleanTocTitleText(chap.group) : '';
+    const isCurrent = Boolean(current && current.wordIndex === chap.wordIndex && current.title === chap.title);
+    const pageBadgeHtml = chap.page
+      ? `<span class="text-[10px] font-mono text-[var(--text-muted)] shrink-0">s. ${escapeHtml(String(chap.page))}</span>`
+      : '';
+    const statusOrArrowHtml = isCurrent
+      ? `
+        <span class="toc-current-badge inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--orp-color)]/15 border border-[var(--orp-color)]/30 text-[10px] font-medium text-[var(--orp-color)]">
+          <span class="w-1.5 h-1.5 rounded-full bg-[var(--orp-color)] animate-pulse"></span>
+          <span>Buradasınız</span>
+        </span>
+      `
+      : `<svg class="w-4 h-4 text-[var(--text-muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>`;
+
     if (chap.group && chap.group !== lastGroup) {
       lastGroup = chap.group;
+      if (pureTitle === pureGroup) {
+        const groupBtn = document.createElement('button');
+        groupBtn.className = `w-full text-left mt-2 px-3 py-2.5 rounded-2xl border transition flex items-center justify-between gap-2 ${
+          isCurrent
+            ? 'bg-[var(--orp-color)]/15 border-[var(--orp-color)]/70'
+            : 'bg-[var(--card-bg)]/60 border-[var(--card-border)]/70 hover:border-[var(--orp-color)]/50'
+        }`;
+        groupBtn.innerHTML = `
+          <div class="pr-2 min-w-0 flex-1">
+            <div class="text-[11px] font-bold tracking-wider text-[var(--orp-color)] leading-snug">${escapeHtml(trUpper(pureGroup))}</div>
+          </div>
+          <div class="shrink-0 flex items-center gap-2">
+            ${pageBadgeHtml}
+            ${statusOrArrowHtml}
+          </div>
+        `;
+        if (isCurrent) activeBtnElem = groupBtn;
+        groupBtn.addEventListener('click', () => {
+          elements.tocModal.classList.add('hidden');
+          showChapterHeadingOnStage(chap);
+        });
+        elements.tocList.appendChild(groupBtn);
+        return;
+      }
+
       const groupHeader = document.createElement('div');
       groupHeader.className = 'pt-3 pb-1 px-2 text-[11px] font-bold tracking-wider text-[var(--orp-color)] border-b border-[var(--card-border)]/60';
-      groupHeader.textContent = trUpper(cleanTocTitleText(chap.group));
+      groupHeader.textContent = trUpper(pureGroup);
       elements.tocList.appendChild(groupHeader);
     }
 
-    const isCurrent = Boolean(current && current.wordIndex === chap.wordIndex && current.title === chap.title);
     const btn = document.createElement('button');
     btn.className = `w-full text-left p-3.5 rounded-2xl border transition flex items-center justify-between gap-2 ${
       isCurrent
@@ -1139,24 +1200,13 @@ function openTocModal() {
         : 'bg-[var(--card-bg)] border-[var(--card-border)] hover:border-[var(--text-muted)] text-[var(--text-main)]'
     }`;
 
-    const pureTitle = cleanTocTitleText(chap.title);
-    const pageBadgeHtml = chap.page
-      ? `<span class="text-[10px] font-mono text-[var(--text-muted)] shrink-0">s. ${escapeHtml(String(chap.page))}</span>`
-      : '';
     btn.innerHTML = `
       <div class="pr-2 min-w-0 flex-1">
         <div class="text-xs sm:text-sm font-semibold leading-snug">${escapeHtml(pureTitle)}</div>
       </div>
       <div class="shrink-0 flex items-center gap-2">
         ${pageBadgeHtml}
-        ${isCurrent ? `
-          <span class="toc-current-badge inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--orp-color)]/15 border border-[var(--orp-color)]/30 text-[10px] font-medium text-[var(--orp-color)]">
-            <span class="w-1.5 h-1.5 rounded-full bg-[var(--orp-color)] animate-pulse"></span>
-            <span>Buradasınız</span>
-          </span>
-        ` : `
-          <svg class="w-4 h-4 text-[var(--text-muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-        `}
+        ${statusOrArrowHtml}
       </div>
     `;
 
@@ -1242,8 +1292,10 @@ function closeFullTextModal() {
   elements.fulltextModal.classList.add('hidden');
 }
 
-function showUploadedFileUI(fileName, badgeType, metaText, fullContent) {
+function showUploadedFileUI(fileName, badgeType, metaText, fullContent, words = null) {
   AppState.uploadedFileContent = fullContent;
+  AppState.uploadedFileWords = Array.isArray(words) ? words : null;
+  AppState.uploadedSourceType = badgeType || null;
   if (elements.inputContent) elements.inputContent.value = '';
   if (elements.manualTextWrapper) elements.manualTextWrapper.classList.add('hidden');
   if (elements.uploadedFileSummary) {
@@ -1256,6 +1308,8 @@ function showUploadedFileUI(fileName, badgeType, metaText, fullContent) {
 
 function clearUploadedFileUI() {
   AppState.uploadedFileContent = null;
+  AppState.uploadedFileWords = null;
+  AppState.uploadedSourceType = null;
   if (elements.uploadedFileSummary) elements.uploadedFileSummary.classList.add('hidden');
   if (elements.manualTextWrapper) elements.manualTextWrapper.classList.remove('hidden');
   if (elements.inputPdfFile) elements.inputPdfFile.value = '';
@@ -1299,7 +1353,7 @@ async function handlePdfUpload(file) {
     const metaDesc = result.chapters.length > 0
       ? `${result.pageCount} sayfa • ${result.words.length.toLocaleString('tr-TR')} kelime • ${result.chapters.length} İçindekiler başlığı`
       : `${result.pageCount} sayfa • ${result.words.length.toLocaleString('tr-TR')} kelime`;
-    showUploadedFileUI(file.name, 'PDF', metaDesc, result.finalText);
+    showUploadedFileUI(file.name, 'PDF', metaDesc, result.finalText, result.words);
 
     elements.addLoading.classList.add('hidden');
     showToast(
@@ -1338,7 +1392,7 @@ async function handleDocxUpload(file) {
     const metaDesc = result.chapters.length > 0
       ? `${result.words.length.toLocaleString('tr-TR')} kelime • ${result.chapters.length} İçindekiler başlığı`
       : `${result.words.length.toLocaleString('tr-TR')} kelime`;
-    showUploadedFileUI(file.name, 'DOCX', metaDesc, result.finalText);
+    showUploadedFileUI(file.name, 'DOCX', metaDesc, result.finalText, result.words);
     elements.addLoading.classList.add('hidden');
     showToast('Word (.docx) belgesi okumaya hazır.', '📘', 2500);
   } catch (err) {
@@ -1370,7 +1424,7 @@ async function handleEpubUpload(file) {
     const metaDesc = result.chapters.length > 0
       ? `${result.pageCount} bölüm • ${result.words.length.toLocaleString('tr-TR')} kelime • ${result.chapters.length} İçindekiler başlığı`
       : `${result.words.length.toLocaleString('tr-TR')} kelime`;
-    showUploadedFileUI(file.name, 'EPUB', metaDesc, result.finalText);
+    showUploadedFileUI(file.name, 'EPUB', metaDesc, result.finalText, result.words);
     elements.addLoading.classList.add('hidden');
     showToast('EPUB e-kitap okumaya hazır.', '📙', 2500);
   } catch (err) {
@@ -1401,7 +1455,7 @@ function handleTxtUpload(file) {
       const metaDesc = result.chapters.length > 0
         ? `${result.words.length.toLocaleString('tr-TR')} kelime • ${result.chapters.length} İçindekiler başlığı`
         : `${result.words.length.toLocaleString('tr-TR')} kelime`;
-      showUploadedFileUI(file.name, 'TXT', metaDesc, result.finalText);
+      showUploadedFileUI(file.name, 'TXT', metaDesc, result.finalText, result.words);
       showToast('Metin dosyası okumaya hazır.', '📝', 2500);
     } catch (err) {
       showToast(err.message || 'Metin okunamadı.', '⚠️', 4500);
@@ -1411,6 +1465,10 @@ function handleTxtUpload(file) {
 }
 
 function updateWordCountPreview() {
+  if (Array.isArray(AppState.uploadedFileWords)) {
+    elements.wordCountPreview.textContent = `${AppState.uploadedFileWords.length.toLocaleString('tr-TR')} kelime`;
+    return;
+  }
   const sourceText = AppState.uploadedFileContent || elements.inputContent.value;
   const words = tokenizeText(sourceText);
   elements.wordCountPreview.textContent = `${words.length.toLocaleString('tr-TR')} kelime`;
@@ -1495,7 +1553,7 @@ function initEventListeners() {
       openReader(lastActiveBook, 0, false, false);
       return;
     }
-    const words = tokenizeText(lastActiveBook.content);
+    const words = getBookWords(lastActiveBook);
     const sentenceStart = findSentenceStartIndex(words, progress, lastActiveBook.chapters || []);
     openReader(lastActiveBook, sentenceStart, false, true);
   });
@@ -1577,7 +1635,11 @@ function initEventListeners() {
       }))
       .filter(ch => ch.title.length >= 2);
 
-    const words = tokenizeText(content);
+    const isUploadedPreTokenized = isFromUploadedFile && Array.isArray(AppState.uploadedFileWords) && AppState.uploadedFileWords.length > 0;
+    const words = isUploadedPreTokenized ? AppState.uploadedFileWords : tokenizeText(content);
+    if (isUploadedPreTokenized) {
+      content = words.join(' ');
+    }
     if (words.length === 0) {
       showToast('Metin geçerli kelimeler içermiyor.', '⚠️', 2500);
       return;
@@ -1598,7 +1660,10 @@ function initEventListeners() {
       pageCount,
       pageBreakIndices,
       chapters,
-      isEphemeral
+      isEphemeral,
+      preTokenized: isUploadedPreTokenized,
+      parserVersion: isUploadedPreTokenized ? PARSER_VERSION : undefined,
+      sourceType: isFromUploadedFile ? (AppState.uploadedSourceType || undefined) : undefined
     };
 
     AppState.books.unshift(newBook);
