@@ -17,6 +17,7 @@ import {
 
 import {
   isPrefaceLine,
+  isIntroOrChapterHeadingLine,
   isLikelyYearNotPage,
   parseTocLineEntry,
   isTocPage,
@@ -567,6 +568,17 @@ export function runAllTests() {
     isPublisherOrBioPage('ISBN 978-975-0000-00-0 Sertifika No 12345 Tüm hakları saklıdır Baskı ve cilt Matbaa', [{ text: 'Künye' }], 2)
   );
   assertTrue(C4, 'preface-detect-tr', isPrefaceLine('ÖN SÖZ'));
+  ['Sunuş', 'SUNUŞ', 'Sunuş ve Teşekkür', 'Takdim'].forEach(title => assertTrue(C4, `preface-detect-${title}`, isPrefaceLine(title)));
+  ['Giriş', 'GİRİŞ', 'Giriş: Kuram', 'Sunuş', 'Bölüm 2'].forEach(title => assertTrue(C4, `intro-detect-${title}`, isIntroOrChapterHeadingLine(title)));
+  ['Sunuşu kendisi yazdı.', 'Girişim Sermayesi', 'Önsözde anlatılır.'].forEach(text => assertEq(C4, `intro-detect-longer-word-${text}`, isIntroOrChapterHeadingLine(text), false));
+  ['Önsöz', 'Sunuş', 'Giriş'].forEach(title => {
+    const lines = [title, 'Bu kitabın yazarı 1905 yılında Edirne’de doğdu ve ilk ve orta öğrenimini orada tamamladı.', 'Bu yazı onun hayatını anlatır.'];
+    const pages = [lines, ['Birinci bölümün metni burada başlar ve uzun süre devam eder.']].map((page, k) => ({
+      pdfPageNum: 6 + k * 14,
+      lines: page.map((text, i) => ({ text, y: 740 - i * 16, fontSize: 11 }))
+    }));
+    assertTrue(C4, `preface-page-kept-${title}`, assemblePdfDocumentFromRawPages(pages, [], { totalPages: 100 }).finalText.includes('Bu yazı onun hayatını anlatır.'));
+  });
 
   // Dot leaders can be longer than the title, the length of the line says nothing about prose
   const leaderTitles = ['Denizin Sesi', 'Uzak Kıyılar', 'Rüzgârın Yönü', 'Gece Yolculuğu', 'Son Liman'];

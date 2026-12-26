@@ -12,16 +12,17 @@ import {
   isEnglishDocument
 } from './turkish-text.js';
 
+// \b only knows ASCII letters, so it finds no end after the "ş" of "Sunuş" and "Giriş"
 export function isPrefaceLine(text) {
   if (!text) return false;
   const norm = trLower(String(text).trim());
-  return /^(?:önsöz|ön söz|sunuş|takdim|preface|foreword)\b/.test(norm);
+  return /^(?:önsöz|ön söz|sunuş|takdim|preface|foreword)(?![\p{L}\p{N}_])/u.test(norm);
 }
 
 export function isIntroOrChapterHeadingLine(text) {
   if (!text) return false;
   const norm = trLower(String(text).trim());
-  return /^(?:önsöz|ön söz|sunuş|takdim|giriş|bölüm\s*\d+|kısım\s*\d+|proje\s*\d+|chapter\s*\d+|preface|foreword|introduction)\b/.test(norm);
+  return /^(?:önsöz|ön söz|sunuş|takdim|giriş|bölüm\s*\d+|kısım\s*\d+|proje\s*\d+|chapter\s*\d+|preface|foreword|introduction)(?![\p{L}\p{N}_])/u.test(norm);
 }
 
 export function isLikelyYearNotPage(num, totalPages = 1000) {
