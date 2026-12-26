@@ -301,6 +301,32 @@ export function createActiveReadingTimer(nowFn = () => Date.now()) {
   };
 }
 
+/**
+ * Figures for the completion screen. The clock covers the current session only, so when the
+ * book was read in several sessions, or only its last words were played again, the time for
+ * the whole book is estimated from the reading speed.
+ */
+export function computeCompletionStats({ totalWords, sessionWords, activeMs, wpm }) {
+  const sessionSec = activeMs / 1000;
+  const averageWpm = sessionWords >= 10 && sessionSec > 0
+    ? Math.max(100, Math.min(1200, Math.round((sessionWords / sessionSec) * 60)))
+    : wpm;
+  const isReadInThisSession = sessionWords >= totalWords * 0.9;
+  const elapsedSec = Math.max(1, Math.round(isReadInThisSession ? sessionSec : (totalWords / averageWpm) * 60));
+  const savedSec = Math.max(0, (totalWords / 200) * 60 - elapsedSec);
+  return { averageWpm, elapsedSec, savedSec };
+}
+
+/**
+ * Combinations such as Ctrl+F belong to the browser. While a dialog covers the reader
+ * (openDialog: 'toc', 'fulltext', ...) only the keys that close it work.
+ */
+export function isReaderShortcutAllowed({ code, ctrlKey, metaKey, altKey }, openDialog = '') {
+  if (ctrlKey || metaKey || altKey) return false;
+  if (!openDialog || code === 'Escape') return true;
+  return (openDialog === 'toc' && code === 'KeyT') || (openDialog === 'fulltext' && code === 'KeyF');
+}
+
 export function buildShareText(bookTitle, wpm, elapsedSec, inviteUrl = 'https://odak.app/davet') {
   const safeTitle = bookTitle || 'bu metni';
   const mins = Math.floor(elapsedSec / 60);

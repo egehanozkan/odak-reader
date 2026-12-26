@@ -4387,6 +4387,32 @@ function createActiveReadingTimer(nowFn = () => Date.now()) {
   };
 }
 
+/**
+ * Figures for the completion screen. The clock covers the current session only, so when the
+ * book was read in several sessions, or only its last words were played again, the time for
+ * the whole book is estimated from the reading speed.
+ */
+function computeCompletionStats({ totalWords, sessionWords, activeMs, wpm }) {
+  const sessionSec = activeMs / 1000;
+  const averageWpm = sessionWords >= 10 && sessionSec > 0
+    ? Math.max(100, Math.min(1200, Math.round((sessionWords / sessionSec) * 60)))
+    : wpm;
+  const isReadInThisSession = sessionWords >= totalWords * 0.9;
+  const elapsedSec = Math.max(1, Math.round(isReadInThisSession ? sessionSec : (totalWords / averageWpm) * 60));
+  const savedSec = Math.max(0, (totalWords / 200) * 60 - elapsedSec);
+  return { averageWpm, elapsedSec, savedSec };
+}
+
+/**
+ * Combinations such as Ctrl+F belong to the browser. While a dialog covers the reader
+ * (openDialog: 'toc', 'fulltext', ...) only the keys that close it work.
+ */
+function isReaderShortcutAllowed({ code, ctrlKey, metaKey, altKey }, openDialog = '') {
+  if (ctrlKey || metaKey || altKey) return false;
+  if (!openDialog || code === 'Escape') return true;
+  return (openDialog === 'toc' && code === 'KeyT') || (openDialog === 'fulltext' && code === 'KeyF');
+}
+
 function buildShareText(bookTitle, wpm, elapsedSec, inviteUrl = 'https://odak.app/davet') {
   const safeTitle = bookTitle || 'bu metni';
   const mins = Math.floor(elapsedSec / 60);
@@ -4945,6 +4971,10 @@ function createVirtualFullTextRenderer({
   let loadedStartChunk = 0;
   let loadedEndChunk = 0;
   let totalChunks = 0;
+
+  // prependEarlierChunk keeps the text in place itself. The scroll anchoring of the browser
+  // would add the same correction a second time.
+  scrollRootEl.style.overflowAnchor = 'none';
 
   function buildMetaMaps(meta = {}) {
     chapterMap = new Map();
@@ -6252,6 +6282,16 @@ function openReader(book, targetWordIndex = null, autoStart = false, triggerCoun
   }
 }
 
+function getOpenReaderDialog() {
+  const dialogs = {
+    toc: elements.tocModal,
+    completion: elements.completionModal,
+    fulltext: elements.fulltextModal,
+    settings: elements.readerSettingsModal
+  };
+  return Object.keys(dialogs).find(name => !dialogs[name].classList.contains('hidden')) || '';
+}
+
 function closeReader() {
   stopTimer();
   stopCountdown();
@@ -6580,40 +6620,31 @@ function openTocModal() {
   }
 }
 
-function getCompletionElapsedSec(book) {
-  const activeMs = activeReadingTimer.getElapsedMs();
-  if (activeMs >= 500) {
-    return Math.max(1, Math.round(activeMs / 1000));
-  }
-  return Math.max(1, Math.round(((book.totalWords || 1) / (AppState.wpm || 450)) * 60));
-}
-
 function showCompletionModal() {
   const book = AppState.activeBook;
   if (!book) return;
 
   elements.completionBookTitle.textContent = (book.isEphemeral ? '🔒 ' : '') + (book.title || 'Metin');
 
-  const elapsedSec = getCompletionElapsedSec(book);
+  const { averageWpm, elapsedSec, savedSec } = computeCompletionStats({
+    totalWords: AppState.words.length,
+    sessionWords: AppState.sessionWordsCount,
+    activeMs: activeReadingTimer.getElapsedMs(),
+    wpm: AppState.wpm
+  });
   const mins = Math.floor(elapsedSec / 60);
   const secs = elapsedSec % 60;
   elements.completionTime.textContent = `${mins} dk ${secs} sn`;
 
-  const effectiveAvgWpm = AppState.sessionWordsCount >= 10 && elapsedSec > 0
-    ? Math.max(100, Math.min(1200, Math.round((AppState.sessionWordsCount / elapsedSec) * 60)))
-    : AppState.wpm;
-  elements.completionSpeed.textContent = `${effectiveAvgWpm} WPM`;
+  elements.completionSpeed.textContent = `${averageWpm} WPM`;
 
-  const wordsForSavings = AppState.sessionWordsCount >= 10 ? AppState.sessionWordsCount : (book.totalWords || 0);
-  const standardSec = (wordsForSavings / 200) * 60;
-  const savedSec = Math.max(0, standardSec - elapsedSec);
   const savedMins = (savedSec / 60).toFixed(1);
   elements.completionSaved.textContent = savedSec < 6
     ? 'Hızlı okuma tamamlandı ⚡'
     : `Normal okumaya kıyasla ~${savedMins} dk kazandınız ⚡`;
 
   const shareTitle = book.isEphemeral ? 'Gizli Belge' : book.title;
-  const shareText = buildShareText(shareTitle, effectiveAvgWpm, elapsedSec);
+  const shareText = buildShareText(shareTitle, averageWpm, elapsedSec);
   elements.shareCopyText.dataset.rawShare = shareText;
   elements.shareCopyText.textContent = `"${shareText}"`;
 
@@ -7300,6 +7331,7 @@ function initEventListeners() {
     const activeTag = document.activeElement ? document.activeElement.tagName : '';
     if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
     if (elements.viewReader.classList.contains('hidden')) return;
+    if (!isReaderShortcutAllowed(e, getOpenReaderDialog())) return;
 
     if (e.code === 'Space') {
       e.preventDefault();

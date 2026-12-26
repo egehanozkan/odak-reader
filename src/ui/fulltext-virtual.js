@@ -23,6 +23,10 @@ export function createVirtualFullTextRenderer({
   let loadedEndChunk = 0;
   let totalChunks = 0;
 
+  // prependEarlierChunk keeps the text in place itself. The scroll anchoring of the browser
+  // would add the same correction a second time.
+  scrollRootEl.style.overflowAnchor = 'none';
+
   function buildMetaMaps(meta = {}) {
     chapterMap = new Map();
     pageBreakMap = new Map();

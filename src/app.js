@@ -33,6 +33,8 @@ import {
   getCurrentPageNumber,
   getPrevCurrentNextChapter,
   createActiveReadingTimer,
+  computeCompletionStats,
+  isReaderShortcutAllowed,
   buildShareText
 } from './core/rsvp-engine.js';
 
@@ -1062,6 +1064,16 @@ function openReader(book, targetWordIndex = null, autoStart = false, triggerCoun
   }
 }
 
+function getOpenReaderDialog() {
+  const dialogs = {
+    toc: elements.tocModal,
+    completion: elements.completionModal,
+    fulltext: elements.fulltextModal,
+    settings: elements.readerSettingsModal
+  };
+  return Object.keys(dialogs).find(name => !dialogs[name].classList.contains('hidden')) || '';
+}
+
 function closeReader() {
   stopTimer();
   stopCountdown();
@@ -1390,40 +1402,31 @@ function openTocModal() {
   }
 }
 
-function getCompletionElapsedSec(book) {
-  const activeMs = activeReadingTimer.getElapsedMs();
-  if (activeMs >= 500) {
-    return Math.max(1, Math.round(activeMs / 1000));
-  }
-  return Math.max(1, Math.round(((book.totalWords || 1) / (AppState.wpm || 450)) * 60));
-}
-
 function showCompletionModal() {
   const book = AppState.activeBook;
   if (!book) return;
 
   elements.completionBookTitle.textContent = (book.isEphemeral ? '🔒 ' : '') + (book.title || 'Metin');
 
-  const elapsedSec = getCompletionElapsedSec(book);
+  const { averageWpm, elapsedSec, savedSec } = computeCompletionStats({
+    totalWords: AppState.words.length,
+    sessionWords: AppState.sessionWordsCount,
+    activeMs: activeReadingTimer.getElapsedMs(),
+    wpm: AppState.wpm
+  });
   const mins = Math.floor(elapsedSec / 60);
   const secs = elapsedSec % 60;
   elements.completionTime.textContent = `${mins} dk ${secs} sn`;
 
-  const effectiveAvgWpm = AppState.sessionWordsCount >= 10 && elapsedSec > 0
-    ? Math.max(100, Math.min(1200, Math.round((AppState.sessionWordsCount / elapsedSec) * 60)))
-    : AppState.wpm;
-  elements.completionSpeed.textContent = `${effectiveAvgWpm} WPM`;
+  elements.completionSpeed.textContent = `${averageWpm} WPM`;
 
-  const wordsForSavings = AppState.sessionWordsCount >= 10 ? AppState.sessionWordsCount : (book.totalWords || 0);
-  const standardSec = (wordsForSavings / 200) * 60;
-  const savedSec = Math.max(0, standardSec - elapsedSec);
   const savedMins = (savedSec / 60).toFixed(1);
   elements.completionSaved.textContent = savedSec < 6
     ? 'Hızlı okuma tamamlandı ⚡'
     : `Normal okumaya kıyasla ~${savedMins} dk kazandınız ⚡`;
 
   const shareTitle = book.isEphemeral ? 'Gizli Belge' : book.title;
-  const shareText = buildShareText(shareTitle, effectiveAvgWpm, elapsedSec);
+  const shareText = buildShareText(shareTitle, averageWpm, elapsedSec);
   elements.shareCopyText.dataset.rawShare = shareText;
   elements.shareCopyText.textContent = `"${shareText}"`;
 
@@ -2110,6 +2113,7 @@ function initEventListeners() {
     const activeTag = document.activeElement ? document.activeElement.tagName : '';
     if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
     if (elements.viewReader.classList.contains('hidden')) return;
+    if (!isReaderShortcutAllowed(e, getOpenReaderDialog())) return;
 
     if (e.code === 'Space') {
       e.preventDefault();

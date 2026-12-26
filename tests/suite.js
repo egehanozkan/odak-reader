@@ -43,6 +43,8 @@ import {
   getCurrentPageNumber,
   getPrevCurrentNextChapter,
   createActiveReadingTimer,
+  computeCompletionStats,
+  isReaderShortcutAllowed,
   buildShareText
 } from '../src/core/rsvp-engine.js';
 
@@ -1409,6 +1411,32 @@ export function runAllTests() {
 
   assertEq(C9, 'count-words', countWords('  Bir\n iki\tüç,  dört beş. '), 5);
   assertEq(C9, 'count-words-empty', [countWords(''), countWords('  \n '), countWords(null)].join(), '0,0,0');
+
+  // Keys work in the reader, but not together with Ctrl, Cmd or Alt and not behind a dialog
+  const isAllowed = (code, dialog = '', modifiers = {}) => isReaderShortcutAllowed({ code, ...modifiers }, dialog);
+  ['Space', 'ArrowLeft', 'ArrowUp', 'KeyB', 'KeyT', 'KeyF', 'Escape'].forEach(code => {
+    assertEq(C9, `shortcut-in-reader-${code}`, isAllowed(code), true);
+    ['ctrlKey', 'metaKey', 'altKey'].forEach(key => assertEq(C9, `shortcut-with-${key}-${code}`, isAllowed(code, '', { [key]: true }), false));
+  });
+  assertEq(C9, 'shortcut-with-shift', isAllowed('ArrowRight', '', { shiftKey: true }), true);
+  ['toc', 'fulltext', 'completion', 'settings'].forEach(dialog => {
+    assertEq(C9, `shortcut-escape-closes-${dialog}`, isAllowed('Escape', dialog), true);
+    ['Space', 'ArrowLeft', 'ArrowUp', 'KeyB'].forEach(code => assertEq(C9, `shortcut-behind-${dialog}-${code}`, isAllowed(code, dialog), false));
+  });
+  assertEq(C9, 'shortcut-f-closes-full-text', [isAllowed('KeyF', 'fulltext'), isAllowed('KeyF', 'toc')].join(), 'true,false');
+  assertEq(C9, 'shortcut-t-closes-contents', [isAllowed('KeyT', 'toc'), isAllowed('KeyT', 'fulltext')].join(), 'true,false');
+
+  // Completion screen: [totalWords, sessionWords, activeMs, wpm] -> averageWpm, elapsedSec, savedSec
+  [
+    ['whole-book-in-one-session', [900, 900, 120000, 500], [450, 120, 150]],
+    ['only-the-last-word-again', [30000, 1, 700, 450], [450, 4000, 5000]],
+    ['second-of-two-sessions', [1000, 400, 60000, 450], [400, 150, 150]],
+    ['slower-than-normal-reading', [900, 900, 600000, 450], [100, 600, 0]],
+    ['very-short-text', [5, 5, 400, 450], [450, 1, 0.5]]
+  ].forEach(([name, [totalWords, sessionWords, activeMs, wpm], expected]) => {
+    const { averageWpm, elapsedSec, savedSec } = computeCompletionStats({ totalWords, sessionWords, activeMs, wpm });
+    assertEq(C9, `completion-${name}`, [averageWpm, elapsedSec, savedSec].join(), expected.join());
+  });
 
   return results;
 }
