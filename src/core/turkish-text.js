@@ -14,6 +14,14 @@ export function trUpper(str) {
   return String(str).toLocaleUpperCase('tr-TR');
 }
 
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+// Quotes are escaped as well, so the result is safe inside attribute values too
+export function escapeHtml(text) {
+  if (!text) return '';
+  return String(text).replace(/[&<>"']/g, ch => HTML_ESCAPES[ch]);
+}
+
 export function isBinaryContent(text) {
   if (!text) return false;
   const sample = text.slice(0, 1000);

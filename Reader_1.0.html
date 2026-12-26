@@ -1188,6 +1188,14 @@ function trUpper(str) {
   return String(str).toLocaleUpperCase('tr-TR');
 }
 
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+// Quotes are escaped as well, so the result is safe inside attribute values too
+function escapeHtml(text) {
+  if (!text) return '';
+  return String(text).replace(/[&<>"']/g, ch => HTML_ESCAPES[ch]);
+}
+
 function isBinaryContent(text) {
   if (!text) return false;
   const sample = text.slice(0, 1000);
@@ -4388,6 +4396,8 @@ function buildShareText(bookTitle, wpm, elapsedSec, inviteUrl = 'https://odak.ap
  * - Automatic migration from legacy v0.9 localStorage keys
  * - Debounced/throttled progress & daily-stats writes (eliminates per-word jitter)
  * - Ephemeral books (isEphemeral === true) are strictly kept in RAM only
+ * - Saves are merged into what is stored, so open tabs do not overwrite each other
+ * - Changes IndexedDB refuses wait in localStorage until a later save or start succeeds
  */
 
 const INITIAL_SAMPLE_TEXTS = [
@@ -4495,26 +4505,216 @@ function openOdakDatabase() {
   });
 }
 
-async function idbGetValue(key) {
-  const db = await openOdakDatabase();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_KV, 'readonly');
-    const store = tx.objectStore(STORE_KV);
-    const req = store.get(key);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
+/**
+ * Runs transactions over one connection. It stays open between calls, because a save
+ * that starts while the page is closing has no time to open a connection first.
+ */
+function createTransactionRunner() {
+  let db = null;
+
+  return async function runInTransaction(mode, work) {
+    if (!db) {
+      db = await openOdakDatabase();
+      db.onversionchange = event => event.target.close(); // do not block an upgrade in another tab
+    }
+    try {
+      // Waits for the whole transaction. A single successful request is not enough: the browser
+      // can still roll the transaction back afterwards, for example when the disk is full.
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_KV, mode);
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
+        work(tx.objectStore(STORE_KV));
+      });
+    } catch (e) {
+      if (db) db.close(); // the connection itself may be broken, so the next call opens a new one
+      db = null;
+      throw e;
+    }
+  };
 }
 
-async function idbSetValue(key, value) {
-  const db = await openOdakDatabase();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_KV, 'readwrite');
-    const store = tx.objectStore(STORE_KV);
-    const req = store.put(value, key);
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error);
+function collectChanges(before, items) {
+  const added = [];
+  const changed = {};
+  const ids = new Set();
+  items.forEach(item => {
+    ids.add(item.id);
+    const old = before.get(item.id);
+    if (!old) {
+      added.push(item);
+      return;
+    }
+    const fields = Object.keys(item).filter(field => item[field] !== old[field]);
+    if (fields.length > 0) {
+      changed[item.id] = Object.fromEntries(fields.map(field => [field, item[field]]));
+    }
   });
+  const removed = [...before.keys()].filter(id => !ids.has(id));
+  return { added, changed, removed };
+}
+
+// Changes to an item that is no longer in the list are ignored: another tab has deleted it.
+function applyChanges(items, { added, changed, removed }) {
+  const replaced = new Set([...removed, ...added.map(item => item.id)]);
+  const kept = items
+    .filter(item => !replaced.has(item.id))
+    .map(item => (changed[item.id] ? { ...item, ...changed[item.id] } : item));
+  return [...added, ...kept];
+}
+
+/**
+ * One stored list (books or bookmarks) that several open tabs may change.
+ * A save sends only what this tab changed since its last read or save, so it
+ * neither removes nor reverts what another tab has stored in the meantime.
+ */
+function createSyncedList(runInTransaction, key, unsavedKey) {
+  const revisionKey = `${key}_rev`;
+  let lastSynced = new Map(); // id -> copy of the item as this tab last read or saved it
+  let lastRevision = null; // null: the stored list may hold changes this tab does not have
+  let unsavedText = null; // what this tab wrote to or merged from unsavedKey
+  let saveQueue = Promise.resolve();
+
+  function markSynced(items, revision) {
+    lastSynced = new Map(items.map(item => [item.id, { ...item }]));
+    lastRevision = revision;
+  }
+
+  async function readStored() {
+    let itemsReq;
+    let revisionReq;
+    await runInTransaction('readonly', store => {
+      itemsReq = store.get(key);
+      revisionReq = store.get(revisionKey);
+    });
+    return { items: itemsReq.result, revision: revisionReq.result || 0 };
+  }
+
+  // IndexedDB runs write transactions one at a time, across tabs too, so the list
+  // cannot change between the reads and the write below. The revision number spares
+  // reading the whole library back when no other tab has written.
+  async function writeStored(items, changes, replaceAll) {
+    let ownRevision = null;
+    await runInTransaction('readwrite', store => {
+      const revisionReq = store.get(revisionKey);
+      revisionReq.onsuccess = () => {
+        const revision = revisionReq.result || 0;
+        const put = list => {
+          store.put(list, key);
+          store.put(revision + 1, revisionKey);
+        };
+        const putOwn = () => {
+          ownRevision = revision + 1;
+          put(items);
+        };
+        if (replaceAll || revision === lastRevision) {
+          putOwn();
+          return;
+        }
+        const itemsReq = store.get(key);
+        itemsReq.onsuccess = () => {
+          if (Array.isArray(itemsReq.result)) put(applyChanges(itemsReq.result, changes));
+          else putOwn();
+        };
+      };
+    });
+    return ownRevision;
+  }
+
+  function readUnsaved() {
+    try {
+      unsavedText = localStorage.getItem(unsavedKey);
+      return unsavedText ? JSON.parse(unsavedText) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function keepUnsaved(changes) {
+    try {
+      const text = JSON.stringify(changes);
+      localStorage.setItem(unsavedKey, text);
+      unsavedText = text;
+      return { saved: true, quotaExceeded: false };
+    } catch (e) {
+      return { saved: false, quotaExceeded: Boolean(e && (e.name === 'QuotaExceededError' || e.code === 22)) };
+    }
+  }
+
+  // Another tab may keep its own unsaved changes under the same key, so those stay.
+  function dropUnsaved(replaceAll) {
+    try {
+      if (replaceAll || (unsavedText && localStorage.getItem(unsavedKey) === unsavedText)) {
+        localStorage.removeItem(unsavedKey);
+      }
+    } catch (e) {}
+    unsavedText = null;
+  }
+
+  async function saveNow(items, replaceAll) {
+    const copy = items.map(item => ({ ...item }));
+    const changes = collectChanges(lastSynced, copy);
+    try {
+      markSynced(copy, await writeStored(copy, changes, replaceAll));
+    } catch (err) {
+      return keepUnsaved(changes);
+    }
+    dropUnsaved(replaceAll);
+    return { saved: true, quotaExceeded: false };
+  }
+
+  function save(items, { replaceAll = false } = {}) {
+    const run = () => saveNow(items, replaceAll);
+    saveQueue = saveQueue.then(run, run);
+    return saveQueue;
+  }
+
+  // An empty database means a first start, so readInitial() supplies the list and it is stored.
+  // A failed read says nothing about what is stored, so then the list is shown but not stored.
+  async function load(cleanItem, readInitial) {
+    let stored = null;
+    try {
+      stored = await readStored();
+    } catch (e) {}
+
+    let items;
+    let needsSave = stored !== null;
+    if (stored && Array.isArray(stored.items)) {
+      const before = JSON.stringify(stored.items);
+      items = stored.items.filter(Boolean).map(cleanItem);
+      needsSave = JSON.stringify(items) !== before;
+    } else {
+      items = readInitial();
+    }
+    markSynced(items, stored ? stored.revision : null);
+
+    const unsaved = readUnsaved();
+    if (unsaved) {
+      items = applyChanges(items, unsaved);
+      needsSave = stored !== null;
+    }
+    if (needsSave) await save(items);
+    return { items, failed: stored === null };
+  }
+
+  return { load, save };
+}
+
+function cleanStoredBook(book) {
+  try {
+    return sanitizeSavedBook(book);
+  } catch (e) {
+    return { ...book, chapters: [] }; // one damaged record must not take the library down
+  }
+}
+
+function readLegacyList(keys, cleanItem) {
+  try {
+    const text = keys.map(key => localStorage.getItem(key)).find(Boolean);
+    return text ? JSON.parse(text).map(cleanItem) : null;
+  } catch (e) {
+    return null;
+  }
 }
 
 function createBookStore() {
@@ -4525,30 +4725,24 @@ function createBookStore() {
   let statsSaveTimer = null;
   let pendingStatsEntry = null;
 
-  async function persistBooksNow(books) {
-    const persistable = (books || []).filter(b => !b.isEphemeral);
-    try {
-      await idbSetValue('books_v1', persistable);
-    } catch (err) {
-      try {
-        localStorage.setItem('odak_books_v11', JSON.stringify(persistable));
-      } catch (lsErr) {
-        if (lsErr && (lsErr.name === 'QuotaExceededError' || lsErr.code === 22)) {
-          return { quotaExceeded: true };
-        }
-      }
-    }
-    return { quotaExceeded: false };
+  const runInTransaction = createTransactionRunner();
+  const bookList = createSyncedList(runInTransaction, 'books_v1', 'odak_books_unsaved_v1');
+  const bookmarkList = createSyncedList(runInTransaction, 'bookmarks_v1', 'odak_bookmarks_unsaved_v1');
+
+  function persistBooksNow(books) {
+    return bookList.save((books || []).filter(b => !b.isEphemeral));
   }
 
-  async function persistBookmarksNow(bookmarks) {
-    try {
-      await idbSetValue('bookmarks_v1', bookmarks || []);
-    } catch (err) {
-      try {
-        localStorage.setItem('odak_bookmarks_v9', JSON.stringify(bookmarks || []));
-      } catch (e) {}
-    }
+  function persistBookmarksNow(bookmarks) {
+    return bookmarkList.save(bookmarks || []);
+  }
+
+  // Unlike saving an empty list, this also removes what other tabs have added.
+  function clearBooksAndBookmarks() {
+    return Promise.all([
+      bookList.save([], { replaceAll: true }),
+      bookmarkList.save([], { replaceAll: true })
+    ]);
   }
 
   function scheduleBookProgressSave(books) {
@@ -4611,66 +4805,26 @@ function createBookStore() {
   }
 
   async function loadInitialLibraryAndBookmarks() {
-    let books = null;
-    let bookmarks = null;
-    let booksMigrated = false;
-
-    try {
-      const idbBooks = await idbGetValue('books_v1');
-      if (Array.isArray(idbBooks)) {
-        const beforeSnapshot = JSON.stringify(idbBooks);
-        books = idbBooks.map(b => sanitizeSavedBook(b));
-        booksMigrated = JSON.stringify(books) !== beforeSnapshot;
-      }
-      const idbBookmarks = await idbGetValue('bookmarks_v1');
-      if (Array.isArray(idbBookmarks)) {
-        bookmarks = idbBookmarks;
-      }
-    } catch (e) {}
-
-    if (books !== null && booksMigrated) {
-      await persistBooksNow(books);
-    }
-
-    // Legacy localStorage migration fallback
-    if (books === null) {
-      try {
-        const legacyBooks =
-          localStorage.getItem('odak_books_v11') ||
-          localStorage.getItem('odak_books_v10') ||
-          localStorage.getItem('odak_books_v9') ||
-          localStorage.getItem('odak_books_v8');
-        if (legacyBooks) {
-          books = JSON.parse(legacyBooks).map(b => sanitizeSavedBook(b));
-          await persistBooksNow(books);
-        } else {
-          books = INITIAL_SAMPLE_TEXTS.map(b => sanitizeSavedBook(JSON.parse(JSON.stringify(b))));
-          await persistBooksNow(books);
-        }
-      } catch (e) {
-        books = INITIAL_SAMPLE_TEXTS.map(b => JSON.parse(JSON.stringify(b)));
-      }
-    }
-
-    if (bookmarks === null) {
-      try {
-        const legacyBm = localStorage.getItem('odak_bookmarks_v9') || localStorage.getItem('odak_bookmarks_v8');
-        if (legacyBm) {
-          bookmarks = JSON.parse(legacyBm).map(bm => ({
-            ...bm,
-            chapterTitle: cleanTocTitleText(bm.chapterTitle || ''),
-            sentence: repairBrokenTokens(bm.sentence || '')
-          }));
-          await persistBookmarksNow(bookmarks);
-        } else {
-          bookmarks = [];
-        }
-      } catch (e) {
-        bookmarks = [];
-      }
-    }
-
-    return { books, bookmarks };
+    const books = await bookList.load(
+      cleanStoredBook,
+      () =>
+        readLegacyList(['odak_books_v11', 'odak_books_v10', 'odak_books_v9', 'odak_books_v8'], cleanStoredBook) ||
+        INITIAL_SAMPLE_TEXTS.map(b => cleanStoredBook(JSON.parse(JSON.stringify(b))))
+    );
+    const bookmarks = await bookmarkList.load(
+      bm => bm,
+      () =>
+        readLegacyList(['odak_bookmarks_v9', 'odak_bookmarks_v8'], bm => ({
+          ...bm,
+          chapterTitle: cleanTocTitleText(bm.chapterTitle || ''),
+          sentence: repairBrokenTokens(bm.sentence || '')
+        })) || []
+    );
+    return {
+      books: books.items,
+      bookmarks: bookmarks.items,
+      loadFailed: books.failed || bookmarks.failed
+    };
   }
 
   function loadPreferences(todayDateStr) {
@@ -4738,6 +4892,7 @@ function createBookStore() {
   return {
     persistBooksNow,
     persistBookmarksNow,
+    clearBooksAndBookmarks,
     scheduleBookProgressSave,
     scheduleStatsSave,
     flushAllPending,
@@ -5299,13 +5454,6 @@ function showToast(msg, icon = 'ℹ️', duration = 3000) {
   }, duration);
 }
 
-function escapeHtml(text) {
-  if (!text) return '';
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
-}
-
 function recordWordRead() {
   const localToday = getLocalDateStr();
   if (AppState.todayDateStr !== localToday) {
@@ -5537,7 +5685,7 @@ function renderLibrary() {
             <h3 class="text-sm font-semibold text-[var(--text-main)] truncate">${escapeHtml(book.title || 'Adsız metin')}</h3>
           </div>
           <div class="card-rename-row hidden mt-1 flex items-center gap-1.5">
-            <input type="text" class="rename-book-input flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-[var(--bg-color)] border border-[var(--card-border)] focus:border-[var(--orp-color)] text-xs text-[var(--text-main)] focus:outline-none" value="${escapeHtml(book.title || '')}" />
+            <input type="text" class="rename-book-input flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-[var(--bg-color)] border border-[var(--card-border)] focus:border-[var(--orp-color)] text-xs text-[var(--text-main)] focus:outline-none" />
             <button type="button" class="btn-rename-save px-2.5 py-1 rounded-lg bg-[var(--orp-color)] text-black text-[10px] font-semibold shrink-0">Kaydet</button>
             <button type="button" class="btn-rename-cancel px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)] shrink-0">İptal</button>
           </div>
@@ -6876,8 +7024,10 @@ function initEventListeners() {
 
     AppState.books.unshift(newBook);
     void bookStore.persistBooksNow(AppState.books).then(res => {
-      if (res && res.quotaExceeded) {
+      if (res.quotaExceeded) {
         showToast('Depolama alanı doldu! Lütfen eski metinleri silin.', '⚠️', 4500);
+      } else if (!res.saved) {
+        showToast('Metin kaydedilemedi. Bu sekmeyi kapatırsanız kaybolur.', '⚠️', 6000);
       }
     });
 
@@ -7114,8 +7264,7 @@ function initEventListeners() {
   elements.btnConfirmDeleteYes.addEventListener('click', () => {
     AppState.books = [];
     AppState.bookmarks = [];
-    void bookStore.persistBooksNow(AppState.books);
-    void bookStore.persistBookmarksNow(AppState.bookmarks);
+    void bookStore.clearBooksAndBookmarks();
     renderLibrary();
     elements.resetConfirmBox.classList.add('hidden');
     elements.btnClearData.classList.remove('hidden');
@@ -7205,6 +7354,9 @@ async function initApp() {
 
   initEventListeners();
   renderLibrary();
+  if (loaded.loadFailed) {
+    showToast('Kayıtlı kitaplık şu anda okunamıyor. Kayıtlarınız silinmedi, lütfen sayfayı yenileyin.', '⚠️', 10000);
+  }
 }
 
 if (document.readyState === 'loading') {
