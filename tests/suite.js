@@ -7,6 +7,7 @@ import {
   hasVowelHarmony,
   isEnglishDocument,
   repairBrokenTokens,
+  hasSplitWords,
   healBrokenTurkishSyllables,
   healStraySingleLetters,
   cleanTocTitleText,
@@ -370,6 +371,64 @@ export function runAllTests() {
   abbrAndPoemCases.forEach((txt, i) => {
     assertEq(C3, `abbr-poem-${i}`, repairBrokenTokens(txt), txt);
   });
+
+  // Correct text stays as it is: words that look like endings, units, labels, tables, names
+  const cleanTexts = [
+    'Bu tür sorular bir tür oyundur.', 'Portakalda C vitamini bulunur.', 'O önemli gün geldi.',
+    'Direk 3 m uzakta duruyor.', 'Seçenekler a) elma b) armut', 'Seçenekler A B C D şeklindedir.',
+    'Düğün üç kere ertelendi.', 'Halep vilayeti sağ kanattaydı.', 'Yeni lüks villa göle bakıyor.',
+    'Dağ yolu bağ sahibine kaldı.', 'Satır 1 2 3 4 olarak okunur.', 'Oran 20 40 arasındadır.',
+    '"Kelile ve Dimne"nin çevirisi', 'Rodos ve Leryos adaları', 'TABLO C', 'BÖLÜM I',
+    'In a Nutshell', 'La Peste', 'Le Petit Prince'
+  ];
+  cleanTexts.forEach((txt, i) => {
+    assertEq(C3, `clean-text-${i}`, repairBrokenTokens(txt), txt);
+  });
+  const cleanDocument = cleanTexts.slice(0, 13).join(' ');
+  assertEq(C3, 'clean-document-not-split', hasSplitWords(cleanDocument), false);
+  assertEq(C3, 'clean-document-unchanged', repairBrokenTokens(cleanDocument), cleanDocument);
+  assertEq(
+    C3,
+    'english-abstract-not-split',
+    hasSplitWords(`${cleanDocument} In this study we look at the role of a small town as part of a wider network of trade.`),
+    false
+  );
+
+  // A text with torn words is still healed, whatever its length
+  const tornDocument = 'Si vil toplum başarıla r elde etti. Bu tür çalışmalar geliştir mek için do ğru bir yol sunar. ' +
+    'Me tin üzerinde düşünen herkes aynı sonuca varır ve değiş imi görür. Yazarın kitap ları okunur, ' +
+    'okur da kendi yolunu çizer ve ilerle meye devam eder.';
+  assertTrue(C3, 'torn-document-split', hasSplitWords(tornDocument));
+  ['Sivil toplum', 'başarılar elde', 'Bu tür çalışmalar', 'geliştirmek', 'doğru', 'Metin üzerinde', 'kitapları'].forEach((part, i) => {
+    assertTrue(C3, `torn-document-${i}`, repairBrokenTokens(tornDocument).includes(part));
+  });
+
+  // Words hyphenated at the end of a line
+  assertEq(C3, 'line-hyphen-ya', repairBrokenTokens('Bütün dün-\nya izledi.'), 'Bütün dünya izledi.');
+  assertEq(C3, 'line-hyphen-ve', repairBrokenTokens('Bir kah-\nve içti.'), 'Bir kahve içti.');
+  assertEq(C3, 'line-hyphen-tail', repairBrokenTokens('Kitap kitle-\nsi kullanılması için.'), 'Kitap kitlesi kullanılması için.');
+
+  // PDF: the whole document decides, not the single line
+  const pdfDocument = lines => assemblePdfDocumentFromRawPages(
+    [{ pageNum: 1, width: 500, height: 700, lines: lines.map((text, i) => ({ text, fontSize: 10, x: 50, y: 600 - i * 14, width: 400 })) }],
+    [],
+    { totalPages: 1 }
+  ).words.join(' ');
+  const cleanPdf = pdfDocument([
+    'Bu çalışma ne tür belgelerin saklandığını ve bunların nasıl kullanıl-', 'dığını ele alır. Belgelerin bir kısmı m harfi',
+    'ile işaretlenmiş, kalanı ise yalnızca tarih sırasına göre dizilmiştir ve', 'sağ köşelerinde numaraları vardır.'
+  ]);
+  assertTrue(C3, 'pdf-clean-kind', cleanPdf.includes('ne tür belgelerin'));
+  assertTrue(C3, 'pdf-clean-hyphen', cleanPdf.includes('kullanıldığını ele alır'));
+  assertTrue(C3, 'pdf-clean-letter', cleanPdf.includes('m harfi ile'));
+  assertTrue(C3, 'pdf-clean-right', cleanPdf.includes('sağ köşelerinde'));
+  const tornPdf = pdfDocument([
+    'Si vil toplum üzerine yazılan bu met inlerin başarıla rı ortadadır ve', 'geliştir mek için do ğru yöntem seçilmelidir. Bu tür',
+    'çalışma lar yıllardır sürüyor ve yeni kuşaklar tarafından oku nuyor.'
+  ]);
+  assertTrue(C3, 'pdf-torn-start', tornPdf.includes('Sivil toplum'));
+  assertTrue(C3, 'pdf-torn-end', tornPdf.includes('geliştirmek') && tornPdf.includes('çalışmalar'));
+  assertTrue(C3, 'pdf-torn-word-kept', tornPdf.includes('Bu tür'));
 
   assertTrue(C3, 'isAbbr-dr', isDecimalOrAbbreviation('Dr.'));
   assertTrue(C3, 'isAbbr-prof', isDecimalOrAbbreviation('Prof.'));

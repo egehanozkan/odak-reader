@@ -458,7 +458,7 @@ export function createBookStore() {
         readLegacyList(LEGACY_BOOKMARK_KEYS, bm => ({
           ...bm,
           chapterTitle: cleanTocTitleText(bm.chapterTitle || ''),
-          sentence: repairBrokenTokens(bm.sentence || '')
+          sentence: repairBrokenTokens(bm.sentence || '', { hasSplitWords: false })
         })) || []
     );
     return {
