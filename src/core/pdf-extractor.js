@@ -16,6 +16,7 @@ import {
   normalizeForMatch,
   tokenizeText,
   isEnglishDocument,
+  hasSplitWords,
   isDecimalOrAbbreviation,
   VALID_TR_TWO_LETTER_WORDS,
   VALID_SHORT_FOREIGN_OR_ABBR,
@@ -418,7 +419,8 @@ export function extractStructuredLinesFromPage(content, opts = {}) {
       text += it.str;
     }
 
-    const cleanText = repairBrokenTokens(text.replace(/\s+/g, ' ').trim(), repairOpts);
+    // One line is too short to tell a torn syllable from a word, assemblePdfDocumentFromRawPages decides
+    const cleanText = repairBrokenTokens(text.replace(/\s+/g, ' ').trim(), { hasSplitWords: false });
 
     // Geometric right-aligned TOC page number detection
     let rightNumber = null;
@@ -507,6 +509,17 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
     ? options.isEnglish
     : isEnglishDocument(docLangSample);
   const repairOpts = { isEnglish: docIsEnglish };
+
+  const docText = rawPages.map(p => (p.lines || []).map(l => l.text || '').join('\n')).join('\n');
+  const bodyRepairOpts = { isEnglish: docIsEnglish, hasSplitWords: !docIsEnglish && hasSplitWords(docText) };
+  if (bodyRepairOpts.hasSplitWords) {
+    rawPages.forEach(p => (p.lines || []).forEach((l, k) => {
+      // The second half of a word hyphenated on the line above stays apart from the next word
+      const isSecondHalf = k > 0 && /[a-zğüşıöç]-$/.test(p.lines[k - 1].text || '');
+      const start = isSecondHalf ? (l.text || '').indexOf(' ') + 1 : 0;
+      l.text = (l.text || '').slice(0, start) + repairBrokenTokens((l.text || '').slice(start), bodyRepairOpts);
+    }));
+  }
 
   // PASS 1: Detect contiguous TOC pages and parse genuine TOC entries
   const tocEntries = [];
@@ -1155,7 +1168,7 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
         .replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ0-9.,;!?])\*{1,3}(?=\s|$)/g, '$1')
         .replace(/\s{2,}/g, ' ')
         .trim();
-      return doRepair ? repairBrokenTokens(base, repairOpts) : base;
+      return doRepair ? repairBrokenTokens(base, bodyRepairOpts) : base;
     };
 
     const joinedBodyCheck = keptBodyLines.join(' ').trim();
@@ -1171,7 +1184,7 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
       continue;
     }
 
-    let pageTokens = tokenizeText(cleanedPage, 500000, repairOpts);
+    let pageTokens = tokenizeText(cleanedPage, 500000, bodyRepairOpts);
     if (pageTokens.length === 0) {
       pendingHeadingMatches.forEach(({ entry }) => {
         if (entry.wordIndex === null) {
@@ -1211,7 +1224,7 @@ export function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], op
         entry.wordIndex = startWordIdx;
       } else {
         const prefixClean = cleanPageChunk(keptBodyLines.slice(0, lineOffset).join(' '));
-        const prefixWords = prefixClean ? tokenizeText(prefixClean, 500000, repairOpts).length : 0;
+        const prefixWords = prefixClean ? tokenizeText(prefixClean, 500000, bodyRepairOpts).length : 0;
         entry.wordIndex = startWordIdx + prefixWords;
       }
       if (!entry.page) entry.page = displayPageNum;
@@ -1537,7 +1550,8 @@ export async function parseDocxArrayBuffer(arrayBuffer) {
   const rawParagraphTexts = paragraphs
     .map(p => Array.from(p.getElementsByTagName('w:t')).map(t => t.textContent || '').join('').trim())
     .filter(Boolean);
-  const repairOpts = { isEnglish: isEnglishDocument(rawParagraphTexts.join(' ')) };
+  const docText = rawParagraphTexts.join(' ');
+  const repairOpts = { isEnglish: isEnglishDocument(docText), hasSplitWords: hasSplitWords(docText) };
 
   const rawLines = rawParagraphTexts
     .map(t => repairBrokenTokens(t, repairOpts))

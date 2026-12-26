@@ -433,7 +433,7 @@ export function createBookStore() {
         readLegacyList(['odak_bookmarks_v9', 'odak_bookmarks_v8'], bm => ({
           ...bm,
           chapterTitle: cleanTocTitleText(bm.chapterTitle || ''),
-          sentence: repairBrokenTokens(bm.sentence || '')
+          sentence: repairBrokenTokens(bm.sentence || '', { hasSplitWords: false })
         })) || []
     );
     return {

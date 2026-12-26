@@ -767,7 +767,7 @@ function saveCurrentSentenceAsBookmark() {
     endIdx++;
   }
 
-  let sentenceStr = repairBrokenTokens(AppState.words.slice(startIdx, endIdx + 1).join(' '));
+  let sentenceStr = AppState.words.slice(startIdx, endIdx + 1).join(' ');
   if (!reachedSentenceEnd && endIdx < AppState.words.length - 1) {
     sentenceStr = sentenceStr.replace(/[,;:\s]+$/, '') + '…';
   }

@@ -1330,7 +1330,7 @@ function hasVowelHarmony(wordWithVowel, suffixText) {
 
 function isLikelyHeadlessStem(nextBare) {
   const lower = trLower(nextBare);
-  return /^(aşarı|oğru|onra|ırasında|ılında|ılları|üzyıl|lkesi|zerinde|zerine|çinde|çin|arşı|adar|ibi|öre|önem|ünya|evlet|evrim|ilgi|ilim|üçük|üyük|ütün|irlik|irey|oğul|oğum|urdu|urum|üzen|üşün)/.test(lower);
+  return /^(aşarı|tatürk|oğru|onra|ırasında|ılında|ılları|üzyıl|lkesi|zerinde|zerine|çinde|çin|arşı|adar|ibi|öre|önem|ünya|evlet|evrim|ilgi|ilim|üçük|üyük|ütün|irlik|irey|oğul|oğum|urdu|urum|üzen|üşün)/.test(lower);
 }
 
 const VALID_TR_TWO_LETTER_WORDS = new Set([
@@ -1368,6 +1368,9 @@ const COMMON_STANDALONE_WORDS = new Set([
 ]);
 
 const BOUND_SUFFIX_OR_TAIL_RX = /^(?:vil(?:[a-zğüşıöç'’]*)?|rih(?:i|e|de|den|sel|ler|leri)?|let(?:i|in|e|te|ten|ler|leri|imiz|iniz)?|ker(?:i|in|e|de|den|ler|leri|lik|liği)?|lum(?:u|un|a|da|dan|lar|ları|sal)?|huriyet[a-zğüşıöç'’]*|riyet[a-zğüşıöç'’]*|iyet[a-zğüşıöç'’]*|daş[a-zğüşıöç'’]*|uluş[a-zğüşıöç'’]*|[ıiüu]ms[ıiüu]z[a-zğüşıöç'’]*|nazl[ıi]ğ[a-zğüşıöç'’]*|kümet[a-zğüşıöç'’]*|tisat[a-zğüşıöç'’]*|tisad[a-zğüşıöç'’]*|peryaliz[a-zğüşıöç'’]*|cizesi[a-zğüşıöç'’]*|alizm[a-zğüşıöç'’]*|alist[a-zğüşıöç'’]*|lizm[a-zğüşıöç'’]*|münde|münden|müne|münü|ekten|sal|sel|tem|[dt][ıiüu]r[ıiüu]c[ıiüu][a-zğüşıöç'’]*|t[ıiüu]rma[a-zğüşıöç'’]*|t[ıiüu]rme[a-zğüşıöç'’]*|m[ae]n(?:i|e|ler|leri)?|lar[a-zğüşıöç'’]*|ler[a-zğüşıöç'’]*|malar[a-zğüşıöç'’]*|meler[a-zğüşıöç'’]*|ş[ıiüu]l[ıiüu]r[a-zğüşıöç'’]*|c[ae]ler[a-zğüşıöç'’]*|l[ıiüu]l[ıiüu]k[a-zğüşıöç'’]*|mak|mek|mas[ıi]|mesi|maya|meye|madan|meden|maks[ıi]z[ıi]n|meksizin|lanma[a-zğüşıöç'’]*|lenme[a-zğüşıöç'’]*|lanan[a-zğüşıöç'’]*|lenen[a-zğüşıöç'’]*|lanm[ıi]ş[a-zğüşıöç'’]*|lenm[i]ş[a-zğüşıöç'’]*|laşma[a-zğüşıöç'’]*|leşme[a-zğüşıöç'’]*|laşan[a-zğüşıöç'’]*|leşen[a-zğüşıöç'’]*|laşm[ıi]ş[a-zğüşıöç'’]*|leşm[i]ş[a-zğüşıöç'’]*|laşt[ıi]r[a-zğüşıöç'’]*|leşt[i]r[a-zğüşıöç'’]*|l[ıiüu]ks[ıiüu]z[a-zğüşıöç'’]*|l[ıiüu]kl[aeıi][a-zğüşıöç'’]*|l[ıiüu]k|l[ıiüu][ğg][ıiüu][a-zğüşıöç'’]*|s[ıiüu]z[a-zğüşıöç'’]*|m[ıiüu]şl[ıiüu][ğg][a-zğüşıöç'’]*|m[ıiüu]şl[ıiüu]k|m[ıiüu]şt[ıiüu]r|s[ıiüu]ndak[ıi][a-zğüşıöç'’]*|s[ıiüu]ndan|s[ıiüu]nden|[dt][ıiüu][ğg][ıiüu][a-zğüşıöç'’]*|[dt][ıiüu]klar[ıi][a-zğüşıöç'’]*|[dt][iü]kler[i][a-zğüşıöç'’]*|maktad[ıi]r[a-zğüşıöç'’]*|mekted[i]r[a-zğüşıöç'’]*|acakt[ıi]r[a-zğüşıöç'’]*|ecekt[i]r[a-zğüşıöç'’]*|l[ıi]ğ[ıi]n[a-zğüşıöç'’]*|l[uü]ğ[uü]n[a-zğüşıöç'’]*|ğ[a-zğüşıöç'’]+)(?:[.,;:!?”"')]*)?$/;
+
+// Words that look like one of those endings: "tür", "size", "düğün", "lüks", "ligi", "vilayet"
+const ENDING_LOOKALIKE_RX = /^(?:t[uüı]r$|dur$|siz(?!l[iı]k|ce)|sız[ıma]|süz[gmü]|düğ[üm]|lig|lüks|larva|vil[al]|kere$|maya$|man[iı]?$)/;
 
 const EN_STRONG_FUNCTION_WORDS = new Set([
   'the', 'and', 'for', 'are', 'but', 'not', 'you', 'with', 'that', 'this',
@@ -1556,6 +1559,7 @@ function healBrokenTurkishSyllables(inputStr, opts = {}) {
           !isProtectedAbbrOrEn &&
           !isFlexEn &&
           BOUND_SUFFIX_OR_TAIL_RX.test(nextLower) &&
+          !ENDING_LOOKALIKE_RX.test(nextLower) &&
           (isIyetSpecial || hasVowelHarmony(cleanCur, nextBare));
 
         if (
@@ -1576,9 +1580,7 @@ function healBrokenTurkishSyllables(inputStr, opts = {}) {
       if (
         !isEnglishContext &&
         /^[a-zA-ZğüşıöçĞÜŞİÖÇ]{3,}$/.test(cleanCur) &&
-        curLower !== 'film' &&
-        !curLower.endsWith('izm') &&
-        /(?:[rtlnkpşszçd]m|ğ)$/.test(curLower) &&
+        (curLower.endsWith('ğ') || hasBrokenEnding(curLower)) &&
         nextIsAlphabeticBody &&
         !isProtectedRightWord &&
         caseCompatible &&
@@ -1731,8 +1733,12 @@ function healStraySingleLetters(inputStr, opts = {}) {
         cleanCur === 'O' &&
         !isLikelyHeadlessStem(nextBare);
       const isEnglishSingleUpper = isEn && (cleanCur === 'A' || cleanCur === 'I');
+      // "B aşarılar" is a torn word, "C vitamini" is not: no Turkish word starts with "cv"
+      const isWordStart =
+        isTrVowel(cleanCur) !== isTrVowel(next[0]) ||
+        /^(?:[bdfgkpt]r|[bfgkps]l|s[kmnpt])/.test(trLower(cleanCur) + next);
 
-      if (!isPronounO && !isEnglishSingleUpper) {
+      if (isWordStart && !isPronounO && !isEnglishSingleUpper) {
         passB.push(prefixQuotes + cleanCur + next);
         k++;
         continue;
@@ -1755,7 +1761,8 @@ function healStraySingleLetters(inputStr, opts = {}) {
     const aposPart = singleLowerMatch[2] || '';
     const punctPart = singleLowerMatch[3] || '';
 
-    if (ch === 'o' && !aposPart && !punctPart) {
+    // "o", or the mark of a list: "b) armut"
+    if ((ch === 'o' && !aposPart && !punctPart) || punctPart.startsWith(')')) {
       result.push(cur);
       continue;
     }
@@ -1797,7 +1804,7 @@ function healStraySingleLetters(inputStr, opts = {}) {
       continue;
     }
 
-    if ((!hasPrev || prevEndsWithPunct || !prevEndsWithLetter) && hasNext && nextStartsWithLetter) {
+    if (!aposPart && !punctPart && (!hasPrev || prevEndsWithPunct || !prevEndsWithLetter) && hasNext && nextStartsWithLetter) {
       passB[k + 1] = ch + next;
       continue;
     }
@@ -1867,7 +1874,9 @@ function separateGluedStraightQuotes(str) {
         out += ' "';
         inStraightQuote = true;
       } else if (inStraightQuote) {
-        out += '" ';
+        // A suffix belongs to the quoted title: "Kelile ve Dimne"nin
+        const nextWord = str.slice(i + 1, i + 20).match(/^[a-zA-ZğüşıöçĞÜŞİÖÇ]+/)[0];
+        out += APOSTROPHE_SUFFIX_RX.test(nextWord) ? '"' : '" ';
         inStraightQuote = false;
       } else {
         const nextIsUpper = /[A-ZĞÜŞİÖÇ]/.test(next);
@@ -1903,42 +1912,111 @@ const NON_SUFFIX_AFTER_APOS = new Set([
   'hem', 'fakat', 'ancak', 'değil', 'bile'
 ]);
 
+// "görm" and "yetm", but not "film", "reform" or "turizm"
+function hasBrokenEnding(lowerWord) {
+  return /[rtlnkpşszçd]m$/.test(lowerWord) && !/(?:izm|ritm|film|form|norm|alarm)$/.test(lowerWord);
+}
+
+const APOSTROPHE_SUFFIX_RX = /^(?:[nsy]?[aeıiuü]|n?[ıiuü]n|n?[dt][ae]n?|y?l[ae]|l[ae]r[a-zğüşıöç]*)$/;
+
+// Is this token no word of its own, but torn off from one? "r", "si", "leşme", "ğru", "rk'ün", "’ün"
+function isWordPiece(token, prev = '', next = '') {
+  if (/^['’]/.test(token) && APOSTROPHE_SUFFIX_RX.test(token.slice(1))) return true;
+  const word = token.replace(/^[“"«('‘]+|[.,;:!?…”"»)'’]+$/g, '');
+  const lower = trLower(word);
+  if (lower.length === 1) {
+    // "3 m", "(n 34)" and "a)" are a unit and labels
+    if (word === lower) return lower !== 'o' && !/[.)]$/.test(token) && !/\d$/.test(prev) && !/^\d/.test(next);
+    return (word !== 'O' && isLikelyHeadlessStem(next)) || isTornOffCapital(prev, word);
+  }
+  if (word !== trUpper(word) && word.slice(1) !== lower.slice(1)) return false;
+  if (/^[IVX]+$/.test(word)) return false;
+  if (/^[a-zğüşıöç]{2}$/.test(lower)) {
+    return (/[aeıioöuü]/.test(lower) && !VALID_TR_TWO_LETTER_WORDS.has(lower) && !/^(?:no|ed|la|le|du|un)$/.test(lower)) ||
+      (/^[^'’]+['’]$/.test(prev) && APOSTROPHE_SUFFIX_RX.test(lower));
+  }
+  if (/^(?:ned|tep|değ)$/.test(lower) || hasBrokenEnding(lower)) return true;
+  // The rest are second halves. Those have no capital, unlike the name "Leryos".
+  if (word !== lower && word !== trUpper(word)) return false;
+  return !ENDING_LOOKALIKE_RX.test(lower) && (
+    BOUND_SUFFIX_OR_TAIL_RX.test(lower) ||
+    /^(?:n?d[ae]n|n[ıiuü]n)$/.test(lower) ||
+    /^(?:r[kpsştzç]|l[kt]|n[çdkt])[a-zğüşıöç'’]/.test(lower)
+  );
+}
+
+// "BAŞARILA R", but not "VİTAMİN C", "BÖLÜM I" or "TABLO X"
+function isTornOffCapital(prev, letter) {
+  return /^[A-ZĞÜŞİÖÇ]*[AEIİOÖUÜ]$/.test(prev) && prev.length > 2 && /^[KLMNPRSŞTYZ]$/.test(letter);
+}
+
+// In a long text these come from an English quote or abstract. "to pluluk" and "as ker" leave other traces there.
+const ENGLISH_SHORT_WORD_RX = /^(?:a|am|as|be|do|go|he|i[fnst]|of|or|so|to|up|us|we)$/i;
+
+const SHORT_TEXT_WORDS = 30;
+const SPLIT_STRETCH_WORDS = 10;
+const SPLIT_STRETCH_SHARE = 0.07;
+
+/**
+ * Are words torn apart in this text ("si vil", "başarıla r"), as in a PDF with uneven letter spacing?
+ * Correct Turkish has almost no loose syllables, so the share of ten-word stretches with one decides.
+ * In a longer text only stretches with ğ, ş, ı or İ count, the others are quotes in another language.
+ * If those are the larger part, the text is not Turkish.
+ */
+function hasSplitWords(text) {
+  if (isEnglishDocument(text)) return false;
+  // The second half of a word that is hyphenated at the end of a line is no torn syllable
+  const tokens = String(text || '').replace(/([a-zğüşıöç])[-‐\u00AD]\s*\n\s*/g, '$1').split(/\s+/).filter(Boolean);
+  const isShort = tokens.length < SHORT_TEXT_WORDS;
+  const stretches = [];
+  let wordCount = 0;
+  tokens.forEach((token, i) => {
+    if (!/[a-zA-ZğüşıöçĞÜŞİÖÇ]/.test(token)) return;
+    if (wordCount++ % SPLIT_STRETCH_WORDS === 0) stretches.push({ isTurkish: false, isTorn: false });
+    const stretch = stretches[stretches.length - 1];
+    if (/[ğşıĞŞİ]/.test(token)) stretch.isTurkish = true;
+    if (!isShort && ENGLISH_SHORT_WORD_RX.test(token)) return;
+    if (isWordPiece(token, tokens[i - 1], tokens[i + 1])) stretch.isTorn = true;
+  });
+  if (wordCount === 0) return true;
+  const counted = isShort ? stretches : stretches.filter(stretch => stretch.isTurkish);
+  if (counted.length < stretches.length / 2) return false;
+  const tornCount = counted.filter(stretch => stretch.isTorn).length;
+  return tornCount > 0 && tornCount >= counted.length * SPLIT_STRETCH_SHARE;
+}
+
 function repairBrokenTokens(rawText, opts = {}) {
   if (!rawText) return '';
-  const isEn = Boolean(opts && opts.isEnglish);
   let s = normalizeTurkishChars(rawText)
     .replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ])\u00AD\s*([a-zA-ZğüşıöçĞÜŞİÖÇ])/g, '$1$2')
     .replace(/\u00AD/g, '');
 
   // 1. Rejoin hyphenated line/page breaks
-  s = s.replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ]{1,})\s*[-‐‑‒–]\s+\d{1,4}\s+([a-zğüşıöç]{1,})/g, '$1$2');
-  s = s.replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ]{1,})[-‐‑‒][\r\n\s]+([a-zğüşıöç]{1,})/g, '$1$2');
+  s = s.replace(/([a-zğüşıöç])[-‐‑‒]\s+\d{1,4}\s+([a-zğüşıöç])/g, '$1$2');
+  s = s.replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ])[-‐‑‒]\s+(?!(?:veya|ile|and|or)\s)([a-zğüşıöç])/g, '$1$2');
   s = s.replace(/([A-ZĞÜŞİÖÇ]{2,})[-‐‑‒][\r\n\s]+([A-ZĞÜŞİÖÇ]{1,})/g, '$1$2');
 
-  // 2. Heal kerned / split 4-digit years
-  s = s.replace(/\b([12])\s+(\d)\s+(\d)\s+(\d)\b/g, '$1$2$3$4');
-  s = s.replace(/\b([12])\s+(\d{2})\s+(\d)\b/g, '$1$2$3');
-  s = s.replace(/\b([12]\d)\s+(\d)\s+(\d)\b/g, '$1$2$3');
-  s = s.replace(/\b([12])\s+(\d{3})\b/g, '$1$2');
-  s = s.replace(/\b(1[89]|20)\s+(\d{2})\b/g, '$1$2');
+  const isTorn = !opts.isEnglish && (typeof opts.hasSplitWords === 'boolean' ? opts.hasSplitWords : hasSplitWords(s));
+  s = tidyText(s);
+  return (isTorn ? joinSplitWords(s, opts) : s).split(/\s+/).filter(Boolean).join(' ');
+}
 
-  // 3. Heal split 2-digit numbers before ordinals or time/measure nouns
-  s = s.replace(/\b(\d)\s+(\d)\./g, '$1$2.');
-  s = s.replace(/\b(\d)\s+(\d)\s+(yıl|yılında|yılları|yıllarında|yüzyıl|yüzyılın|asır|ay|gün|saat|dakika|saniye|kez|defa|cilt|baskı|sayfa|madde|kişi|bin|milyon)(?=\s|[.,;:!?”"')]|$)/gi, '$1$2 $3');
+// Safe in every text
+function tidyText(text) {
+  let s = text;
 
-  // 4. Heal detached apostrophe suffixes (both before and after apostrophe)
-  s = s.replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ0-9])\s+(['’][a-zA-ZğüşıöçĞÜŞİÖÇ]{1,8})(?=\s|[.,;:!?”"')]|$)/g, '$1$2');
-  if (!isEn) {
-    s = s.replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ0-9]['’])\s+([a-zğüşıöç]{1,6})(?=\s|[.,;:!?”"')]|$)/g, (m, left, right) => {
-      if (NON_SUFFIX_AFTER_APOS.has(trLower(right))) return m;
-      return left + right;
-    });
-  } else {
-    s = s.replace(/([a-zA-Z0-9]['’])\s+(s|t|m|d|ll|re|ve)(?=\s|[.,;:!?”"')]|$)/g, '$1$2');
-  }
+  // Letter-spaced words: "G İ R İ Ş", "A n a h t a r K e l i m e l e r", but not the list "A B C D"
+  s = s.replace(/(^|\s)((?:[a-zA-ZğüşıöçĞÜŞİÖÇ] ){3,}[a-zA-ZğüşıöçĞÜŞİÖÇ])(?=\s|[.,;:!?”"')]|$)/g, (m, start, letters) => {
+    const word = letters.replace(/ /g, '').replace(/([a-zğüşıöç])([A-ZĞÜŞİÖÇ])/g, '$1 $2');
+    const isList = letters.split(' ').every((letter, i, all) => i === 0 || letter > all[i - 1]);
+    return !isList && /[aeıioöuü]/.test(trLower(word)) && /[^aeıioöuü]/.test(trLower(word)) ? start + word : m;
+  });
+
+  // Split two-digit numbers before a century or a year: "2 0. yüzyıl", "1 1 yıl"
+  s = s.replace(/\b(\d) (\d)(\.? )(?=(?:yüzyıl|yıl|asır))/g, '$1$2$3');
 
   // 5. Heal spaced quotation marks and parentheses
-  s = s.replace(/"\s+([^"\n]{1,65}?)\s+"/g, '"$1"');
+  s = s.replace(/(^|[\s(])"\s+([^"\n]{1,65}?)\s+"(?=[\s.,;:!?)]|$)/g, '$1"$2"');
   s = s.replace(/“\s+([^”\n]{1,65}?)\s+”/g, '“$1”');
   s = s.replace(/\(\s+([^)\n]{1,65}?)\s+\)/g, '($1)');
 
@@ -1956,37 +2034,62 @@ function repairBrokenTokens(rawText, opts = {}) {
   s = s.replace(/([:;])([A-ZĞÜŞİÖÇ])\s+([a-zğüşıöç]{2,})/g, '$1 $2$3');
   s = s.replace(/([a-zğüşıöç]{2,}[.!?…])([A-ZĞÜŞİÖÇ][a-zğüşıöç]+)/g, '$1 $2');
 
-  if (!isEn) {
-    // 6. Heal trailing detached uppercase letter or uppercase suffix on ALL-CAPS words
-    s = s.replace(/(^|\s|[“"'(])([A-ZĞÜŞİÖÇ]{2,})\s+([A-ZĞÜŞİÖÇ])(?=\s|[.,;:!?”"')]|$)/g, '$1$2$3');
-    s = s.replace(/(^|\s|[“"'(])([A-ZĞÜŞİÖÇ]{3,})\s+(LİZM|LAR|LER|LARI|LERİ|LİK|LIK|LUK|LÜK|ÇİLİK|CİLİK|ÇULUK|CÜLÜK|SİZLİK|SIZLIK|LÜĞÜ|LUĞU|LİĞİ|LIĞI|DAN|DEN|TAN|TEN|NIN|NİN|NUN|NÜN)(?=\s|[.,;:!?”"')]|$)/g, '$1$2$3');
+  return s;
+}
 
-    // 7. Heal kerning-split Turkish bound suffixes
-    const TR_LET = '[a-zA-ZğüşıöçĞÜŞİÖÇ]';
-    const TR_TAIL = "[a-zA-ZğüşıöçĞÜŞİÖÇ'’]*";
-    const END_BOUND = "(?=\\s|[.,;:!?”\"')]|$)";
-    const START_BOUND = "(^|\\s|[“\"'(])";
+// These steps guess, so they only run on a text whose words are torn apart
+function joinSplitWords(text, opts) {
+  let s = text;
 
-    const boundSuffixPatterns = [
-      new RegExp(`${START_BOUND}(${TR_LET}{2,})\\s+(lar${TR_TAIL}|ler${TR_TAIL}|ndan|nden|dan|den|nın|nin|nun|nün|nda|nde|yla|yle|d[ıiüu]r|t[ıiüu]r)${END_BOUND}`, 'g'),
-      new RegExp(`${START_BOUND}(${TR_LET}{2,})\\s+(l[ıiüu]ks[ıiüu]z${TR_TAIL}|l[ıiüu]kl[aeıi]${TR_TAIL}|l[ıiüu]k${TR_TAIL}|l[ıiüu][ğg][ıiüu]${TR_TAIL}|s[ıiüu]z${TR_TAIL})${END_BOUND}`, 'g'),
-      new RegExp(`${START_BOUND}(${TR_LET}{2,})\\s+(m[ıiüu]şl[ıiüu][ğg][ıiüu]${TR_TAIL}|m[ıiüu]şl[ıiüu]k${TR_TAIL}|m[ıiüu]şt[ıiüu]r${TR_TAIL}|m[ıiüu]ş)${END_BOUND}`, 'g'),
-      new RegExp(`${START_BOUND}(${TR_LET}{2,})\\s+(s[ıiüu]ndak[ıi]${TR_TAIL}|s[ıiüu]ndan${TR_TAIL}|s[ıiüu]nden${TR_TAIL}|s[ıiüu]nda|s[ıiüu]nde)${END_BOUND}`, 'g'),
-      new RegExp(`${START_BOUND}(${TR_LET}{2,})\\s+([dt][ıiüu][ğg][ıiüu]${TR_TAIL}|[dt][ıiüu]klar[ıi]${TR_TAIL}|[dt][iü]kler[i]${TR_TAIL})${END_BOUND}`, 'g'),
-      new RegExp(`${START_BOUND}(${TR_LET}{2,})\\s+([dt][ıiüu]r[ıiüu]c[ıiüu]${TR_TAIL})${END_BOUND}`, 'g'),
-      new RegExp(`${START_BOUND}(${TR_LET}{2,})\\s+(maktad[ıi]r${TR_TAIL}|mekted[i]r${TR_TAIL}|acakt[ıi]r${TR_TAIL}|ecekt[i]r${TR_TAIL}|mal[ıi]d[ıi]r${TR_TAIL}|mel[i]d[i]r${TR_TAIL}|yordu${TR_TAIL}|yorlar${TR_TAIL})${END_BOUND}`, 'g'),
-      new RegExp(`${START_BOUND}(doğ)\\s+(ru(?:dan|su|ca|luk|luğu|lar)?${TR_TAIL})${END_BOUND}`, 'gi'),
-      new RegExp(`${START_BOUND}(son)\\s+(ra(?:ki|dan|ları|sında)?${TR_TAIL})${END_BOUND}`, 'gi'),
-      new RegExp(`${START_BOUND}(baş)\\s+(ar[ıi]${TR_TAIL}|ka(?:sı|ları)?)${END_BOUND}`, 'gi')
-    ];
-    for (const rx of boundSuffixPatterns) {
-      s = s.replace(rx, '$1$2$3');
-    }
+  // 2. Heal kerned / split 4-digit years
+  s = s.replace(/\b([12])\s+(\d)\s+(\d)\s+(\d)\b/g, '$1$2$3$4');
+  s = s.replace(/\b([12])\s+(\d{2})\s+(\d)\b/g, '$1$2$3');
+  s = s.replace(/\b([12]\d)\s+(\d)\s+(\d)\b/g, '$1$2$3');
+  s = s.replace(/\b([12])\s+(\d{3})\b/g, '$1$2');
+  s = s.replace(/\b(1[89]|20)\s+(\d{2})\b/g, '$1$2');
 
-    // 8. Broken syllable healer
-    s = healBrokenTurkishSyllables(s, opts);
+  // 3. Heal split 2-digit numbers before ordinals or time/measure nouns
+  s = s.replace(/\b(\d)\s+(\d)\./g, '$1$2.');
+  s = s.replace(/\b(\d)\s+(\d)\s+(yıl|yılında|yılları|yıllarında|yüzyıl|yüzyılın|asır|ay|gün|saat|dakika|saniye|kez|defa|cilt|baskı|sayfa|madde|kişi|bin|milyon)(?=\s|[.,;:!?”"')]|$)/gi, '$1$2 $3');
+
+  // 4. Heal detached apostrophe suffixes (both before and after apostrophe)
+  s = s.replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ0-9])\s+(['’][a-zA-ZğüşıöçĞÜŞİÖÇ]{1,8})(?=\s|[.,;:!?”"')]|$)/g, '$1$2');
+  s = s.replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ0-9]['’])\s+([a-zğüşıöç]{1,6})(?=\s|[.,;:!?”"')]|$)/g, (m, left, right) => {
+    if (NON_SUFFIX_AFTER_APOS.has(trLower(right))) return m;
+    return left + right;
+  });
+
+  // 6. Heal trailing detached uppercase letter or uppercase suffix on ALL-CAPS words
+  s = s.replace(/(^|\s|[“"'(])([A-ZĞÜŞİÖÇ]{2,})\s+([A-ZĞÜŞİÖÇ])(?=\s|[.,;:!?”"')]|$)/g, (m, start, word, letter) => {
+    const isEnding = isTrVowel(letter) ? letter !== 'I' && !isTrVowel(word.slice(-1)) : isTornOffCapital(word, letter);
+    return isEnding ? start + word + letter : m;
+  });
+  s = s.replace(/(^|\s|[“"'(])([A-ZĞÜŞİÖÇ]{3,})\s+(LİZM|LAR|LER|LARI|LERİ|LİK|LIK|LUK|LÜK|ÇİLİK|CİLİK|ÇULUK|CÜLÜK|SİZLİK|SIZLIK|LÜĞÜ|LUĞU|LİĞİ|LIĞI|DAN|DEN|TAN|TEN|NIN|NİN|NUN|NÜN)(?=\s|[.,;:!?”"')]|$)/g, '$1$2$3');
+
+  // 7. Heal kerning-split Turkish bound suffixes
+  const TR_LET = '[a-zA-ZğüşıöçĞÜŞİÖÇ]';
+  const TR_TAIL = "[a-zA-ZğüşıöçĞÜŞİÖÇ'’]*";
+  const END_BOUND = "(?=\\s|[.,;:!?”\"')]|$)";
+  const START_BOUND = "(^|\\s|[“\"'(])";
+
+  const boundSuffixPatterns = [
+    new RegExp(`${START_BOUND}(${TR_LET}{2,})\\s+(lar${TR_TAIL}|ler${TR_TAIL}|ndan|nden|dan|den|nın|nin|nun|nün|nda|nde|yla|yle|d[ıiüu]r|t[ıiüu]r)${END_BOUND}`, 'g'),
+    new RegExp(`${START_BOUND}(${TR_LET}{2,})\\s+(l[ıiüu]ks[ıiüu]z${TR_TAIL}|l[ıiüu]kl[aeıi]${TR_TAIL}|l[ıiüu]k${TR_TAIL}|l[ıiüu][ğg][ıiüu]${TR_TAIL}|s[ıiüu]z${TR_TAIL})${END_BOUND}`, 'g'),
+    new RegExp(`${START_BOUND}(${TR_LET}{2,})\\s+(m[ıiüu]şl[ıiüu][ğg][ıiüu]${TR_TAIL}|m[ıiüu]şl[ıiüu]k${TR_TAIL}|m[ıiüu]şt[ıiüu]r${TR_TAIL}|m[ıiüu]ş)${END_BOUND}`, 'g'),
+    new RegExp(`${START_BOUND}(${TR_LET}{2,})\\s+(s[ıiüu]ndak[ıi]${TR_TAIL}|s[ıiüu]ndan${TR_TAIL}|s[ıiüu]nden${TR_TAIL}|s[ıiüu]nda|s[ıiüu]nde)${END_BOUND}`, 'g'),
+    new RegExp(`${START_BOUND}(${TR_LET}{2,})\\s+([dt][ıiüu][ğg][ıiüu]${TR_TAIL}|[dt][ıiüu]klar[ıi]${TR_TAIL}|[dt][iü]kler[i]${TR_TAIL})${END_BOUND}`, 'g'),
+    new RegExp(`${START_BOUND}(${TR_LET}{2,})\\s+([dt][ıiüu]r[ıiüu]c[ıiüu]${TR_TAIL})${END_BOUND}`, 'g'),
+    new RegExp(`${START_BOUND}(${TR_LET}{2,})\\s+(maktad[ıi]r${TR_TAIL}|mekted[i]r${TR_TAIL}|acakt[ıi]r${TR_TAIL}|ecekt[i]r${TR_TAIL}|mal[ıi]d[ıi]r${TR_TAIL}|mel[i]d[i]r${TR_TAIL}|yordu${TR_TAIL}|yorlar${TR_TAIL})${END_BOUND}`, 'g'),
+    new RegExp(`${START_BOUND}(doğ)\\s+(ru(?:dan|su|ca|luk|luğu|lar)?${TR_TAIL})${END_BOUND}`, 'gi'),
+    new RegExp(`${START_BOUND}(son)\\s+(ra(?:ki${TR_TAIL}|dan|ları|sında)?)${END_BOUND}`, 'gi'),
+    new RegExp(`${START_BOUND}(baş)\\s+(ar[ıi]${TR_TAIL}|ka(?:sı|ları)?)${END_BOUND}`, 'gi')
+  ];
+  for (const rx of boundSuffixPatterns) {
+    s = s.replace(rx, (m, start, left, right) => (ENDING_LOOKALIKE_RX.test(right) ? m : start + left + right));
   }
 
+  // 8. Broken syllable healer
+  s = healBrokenTurkishSyllables(s, opts);
   // 9. Stray single-letter healer
   s = healStraySingleLetters(s, opts);
 
@@ -2815,7 +2918,8 @@ function extractStructuredLinesFromPage(content, opts = {}) {
       text += it.str;
     }
 
-    const cleanText = repairBrokenTokens(text.replace(/\s+/g, ' ').trim(), repairOpts);
+    // One line is too short to tell a torn syllable from a word, assemblePdfDocumentFromRawPages decides
+    const cleanText = repairBrokenTokens(text.replace(/\s+/g, ' ').trim(), { hasSplitWords: false });
 
     // Geometric right-aligned TOC page number detection
     let rightNumber = null;
@@ -2904,6 +3008,17 @@ function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], options =
     ? options.isEnglish
     : isEnglishDocument(docLangSample);
   const repairOpts = { isEnglish: docIsEnglish };
+
+  const docText = rawPages.map(p => (p.lines || []).map(l => l.text || '').join('\n')).join('\n');
+  const bodyRepairOpts = { isEnglish: docIsEnglish, hasSplitWords: !docIsEnglish && hasSplitWords(docText) };
+  if (bodyRepairOpts.hasSplitWords) {
+    rawPages.forEach(p => (p.lines || []).forEach((l, k) => {
+      // The second half of a word hyphenated on the line above stays apart from the next word
+      const isSecondHalf = k > 0 && /[a-zğüşıöç]-$/.test(p.lines[k - 1].text || '');
+      const start = isSecondHalf ? (l.text || '').indexOf(' ') + 1 : 0;
+      l.text = (l.text || '').slice(0, start) + repairBrokenTokens((l.text || '').slice(start), bodyRepairOpts);
+    }));
+  }
 
   // PASS 1: Detect contiguous TOC pages and parse genuine TOC entries
   const tocEntries = [];
@@ -3552,7 +3667,7 @@ function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], options =
         .replace(/([a-zA-ZğüşıöçĞÜŞİÖÇ0-9.,;!?])\*{1,3}(?=\s|$)/g, '$1')
         .replace(/\s{2,}/g, ' ')
         .trim();
-      return doRepair ? repairBrokenTokens(base, repairOpts) : base;
+      return doRepair ? repairBrokenTokens(base, bodyRepairOpts) : base;
     };
 
     const joinedBodyCheck = keptBodyLines.join(' ').trim();
@@ -3568,7 +3683,7 @@ function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], options =
       continue;
     }
 
-    let pageTokens = tokenizeText(cleanedPage, 500000, repairOpts);
+    let pageTokens = tokenizeText(cleanedPage, 500000, bodyRepairOpts);
     if (pageTokens.length === 0) {
       pendingHeadingMatches.forEach(({ entry }) => {
         if (entry.wordIndex === null) {
@@ -3608,7 +3723,7 @@ function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], options =
         entry.wordIndex = startWordIdx;
       } else {
         const prefixClean = cleanPageChunk(keptBodyLines.slice(0, lineOffset).join(' '));
-        const prefixWords = prefixClean ? tokenizeText(prefixClean, 500000, repairOpts).length : 0;
+        const prefixWords = prefixClean ? tokenizeText(prefixClean, 500000, bodyRepairOpts).length : 0;
         entry.wordIndex = startWordIdx + prefixWords;
       }
       if (!entry.page) entry.page = displayPageNum;
@@ -3934,7 +4049,8 @@ async function parseDocxArrayBuffer(arrayBuffer) {
   const rawParagraphTexts = paragraphs
     .map(p => Array.from(p.getElementsByTagName('w:t')).map(t => t.textContent || '').join('').trim())
     .filter(Boolean);
-  const repairOpts = { isEnglish: isEnglishDocument(rawParagraphTexts.join(' ')) };
+  const docText = rawParagraphTexts.join(' ');
+  const repairOpts = { isEnglish: isEnglishDocument(docText), hasSplitWords: hasSplitWords(docText) };
 
   const rawLines = rawParagraphTexts
     .map(t => repairBrokenTokens(t, repairOpts))
@@ -4817,7 +4933,7 @@ function createBookStore() {
         readLegacyList(['odak_bookmarks_v9', 'odak_bookmarks_v8'], bm => ({
           ...bm,
           chapterTitle: cleanTocTitleText(bm.chapterTitle || ''),
-          sentence: repairBrokenTokens(bm.sentence || '')
+          sentence: repairBrokenTokens(bm.sentence || '', { hasSplitWords: false })
         })) || []
     );
     return {
@@ -5942,7 +6058,7 @@ function saveCurrentSentenceAsBookmark() {
     endIdx++;
   }
 
-  let sentenceStr = repairBrokenTokens(AppState.words.slice(startIdx, endIdx + 1).join(' '));
+  let sentenceStr = AppState.words.slice(startIdx, endIdx + 1).join(' ');
   if (!reachedSentenceEnd && endIdx < AppState.words.length - 1) {
     sentenceStr = sentenceStr.replace(/[,;:\s]+$/, '') + '…';
   }
