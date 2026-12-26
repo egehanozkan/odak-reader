@@ -9,6 +9,7 @@
  */
 
 import {
+  trLower,
   normalizeTurkishChars,
   repairBrokenTokens,
   tokenizeText,
@@ -46,6 +47,18 @@ export const INITIAL_SAMPLE_TEXTS = [
     chapters: []
   }
 ];
+
+// Books saved by older versions have no lastReadAt. Among those the first one, the newest, is taken.
+export function findLastReadBook(books) {
+  return books.reduce((last, book) => ((book.lastReadAt || 0) > (last.lastReadAt || 0) ? book : last), books[0]);
+}
+
+export function pickUntitledName(usedTitles) {
+  const used = new Set(usedTitles.map(title => trLower(String(title || '').trim())));
+  let name = 'Adsız metin';
+  for (let n = 2; used.has(trLower(name)); n++) name = `Adsız metin ${n}`;
+  return name;
+}
 
 export function sanitizeSavedBook(book) {
   if (!book) return book;
@@ -102,6 +115,10 @@ export function sanitizeSavedBook(book) {
 const IDB_NAME = 'OdakReaderDB';
 const IDB_VERSION = 1;
 const STORE_KV = 'kv_store';
+
+// localStorage keys of version 0.9, read once at the first start
+const LEGACY_BOOK_KEYS = ['odak_books_v11', 'odak_books_v10', 'odak_books_v9', 'odak_books_v8'];
+const LEGACY_BOOKMARK_KEYS = ['odak_bookmarks_v9', 'odak_bookmarks_v8'];
 
 function openOdakDatabase() {
   return new Promise((resolve, reject) => {
@@ -333,6 +350,12 @@ function readLegacyList(keys, cleanItem) {
   }
 }
 
+function removeLegacyLists() {
+  try {
+    [...LEGACY_BOOK_KEYS, ...LEGACY_BOOKMARK_KEYS].forEach(key => localStorage.removeItem(key));
+  } catch (e) {}
+}
+
 export function createBookStore() {
   let progressSaveTimer = null;
   let pendingBooksSnapshot = null;
@@ -353,8 +376,10 @@ export function createBookStore() {
     return bookmarkList.save(bookmarks || []);
   }
 
-  // Unlike saving an empty list, this also removes what other tabs have added.
+  // Unlike saving an empty list, this also removes what other tabs have added
+  // and the copy that version 0.9 left behind.
   function clearBooksAndBookmarks() {
+    removeLegacyLists();
     return Promise.all([
       bookList.save([], { replaceAll: true }),
       bookmarkList.save([], { replaceAll: true })
@@ -424,13 +449,13 @@ export function createBookStore() {
     const books = await bookList.load(
       cleanStoredBook,
       () =>
-        readLegacyList(['odak_books_v11', 'odak_books_v10', 'odak_books_v9', 'odak_books_v8'], cleanStoredBook) ||
+        readLegacyList(LEGACY_BOOK_KEYS, cleanStoredBook) ||
         INITIAL_SAMPLE_TEXTS.map(b => cleanStoredBook(JSON.parse(JSON.stringify(b))))
     );
     const bookmarks = await bookmarkList.load(
       bm => bm,
       () =>
-        readLegacyList(['odak_bookmarks_v9', 'odak_bookmarks_v8'], bm => ({
+        readLegacyList(LEGACY_BOOKMARK_KEYS, bm => ({
           ...bm,
           chapterTitle: cleanTocTitleText(bm.chapterTitle || ''),
           sentence: repairBrokenTokens(bm.sentence || '')

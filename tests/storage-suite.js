@@ -284,6 +284,17 @@ export async function runStorageTests() {
       check('cleared-books-do-not-return', await savedTitles(), []);
     });
 
+    await test('clear-legacy', async () => {
+      storage.setItem('odak_books_v11', JSON.stringify([makeBook('Old')]));
+      storage.setItem('odak_books_v8', JSON.stringify([makeBook('Older')]));
+      storage.setItem('odak_bookmarks_v9', JSON.stringify([makeBookmark('bm-old')]));
+      storage.setItem('odak_theme', 'sepia');
+      const tab = await openTab();
+      await tab.store.clearBooksAndBookmarks();
+      check('clear-removes-texts-of-version-0.9', storage.dump(), JSON.stringify([['odak_theme', 'sepia']]));
+      check('texts-of-version-0.9-do-not-return', (await openTab()).books, []);
+    });
+
     await test('rapid-saves', async () => {
       await seedBooks([makeBook('A')]);
       const tab = await openTab();

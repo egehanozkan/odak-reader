@@ -12,6 +12,7 @@ import {
   cleanTocTitleText,
   isDecimalOrAbbreviation,
   tokenizeText,
+  countWords,
   computeQuoteFlags
 } from '../src/core/turkish-text.js';
 
@@ -44,11 +45,15 @@ import {
   getCurrentPageNumber,
   getPrevCurrentNextChapter,
   createActiveReadingTimer,
+  computeCompletionStats,
+  isReaderShortcutAllowed,
   buildShareText
 } from '../src/core/rsvp-engine.js';
 
 import {
   INITIAL_SAMPLE_TEXTS,
+  findLastReadBook,
+  pickUntitledName,
   sanitizeSavedBook
 } from '../src/storage/book-store.js';
 
@@ -1488,6 +1493,52 @@ export function runAllTests() {
   assertEq(C7, 'escape-single-quote', escapeHtml("Kitap' onfocus='x"), 'Kitap&#39; onfocus=&#39;x');
   assertEq(C7, 'escape-keeps-turkish', escapeHtml('Şiir ve “Ritim” – 1'), 'Şiir ve “Ritim” – 1');
   assertEq(C7, 'escape-empty', escapeHtml(null), '');
+
+  /* =====================================================================
+     9. LIBRARY & READER HELPERS (category 8 is in storage-suite.js)
+     ===================================================================== */
+  const C9 = '9. Library & Reader Helpers';
+
+  // The resume card opens the book that was read last, not the one that was added last
+  const lastRead = books => (findLastReadBook(books) || {}).id;
+  assertEq(C9, 'resume-older-book-that-was-read', lastRead([{ id: 'new' }, { id: 'read', lastReadAt: 5 }]), 'read');
+  assertEq(C9, 'resume-most-recent-reading', lastRead([{ id: 'a', lastReadAt: 5 }, { id: 'b', lastReadAt: 9 }, { id: 'c', lastReadAt: 7 }]), 'b');
+  assertEq(C9, 'resume-without-reading-times', lastRead([{ id: 'new' }, { id: 'old' }]), 'new');
+  assertEq(C9, 'resume-empty-library', lastRead([]), undefined);
+
+  assertEq(C9, 'untitled-first', pickUntitledName(['Kitap']), 'Adsız metin');
+  assertEq(C9, 'untitled-second', pickUntitledName(['Adsız metin']), 'Adsız metin 2');
+  assertEq(C9, 'untitled-ignores-case-and-spaces', pickUntitledName([' ADSIZ METİN ', 'adsız metin 2', null]), 'Adsız metin 3');
+  assertEq(C9, 'untitled-free-number', pickUntitledName(['Adsız metin', 'Adsız metin 3']), 'Adsız metin 2');
+
+  assertEq(C9, 'count-words', countWords('  Bir\n iki\tüç,  dört beş. '), 5);
+  assertEq(C9, 'count-words-empty', [countWords(''), countWords('  \n '), countWords(null)].join(), '0,0,0');
+
+  // Keys work in the reader, but not together with Ctrl, Cmd or Alt and not behind a dialog
+  const isAllowed = (code, dialog = '', modifiers = {}) => isReaderShortcutAllowed({ code, ...modifiers }, dialog);
+  ['Space', 'ArrowLeft', 'ArrowUp', 'KeyB', 'KeyT', 'KeyF', 'Escape'].forEach(code => {
+    assertEq(C9, `shortcut-in-reader-${code}`, isAllowed(code), true);
+    ['ctrlKey', 'metaKey', 'altKey'].forEach(key => assertEq(C9, `shortcut-with-${key}-${code}`, isAllowed(code, '', { [key]: true }), false));
+  });
+  assertEq(C9, 'shortcut-with-shift', isAllowed('ArrowRight', '', { shiftKey: true }), true);
+  ['toc', 'fulltext', 'completion', 'settings'].forEach(dialog => {
+    assertEq(C9, `shortcut-escape-closes-${dialog}`, isAllowed('Escape', dialog), true);
+    ['Space', 'ArrowLeft', 'ArrowUp', 'KeyB'].forEach(code => assertEq(C9, `shortcut-behind-${dialog}-${code}`, isAllowed(code, dialog), false));
+  });
+  assertEq(C9, 'shortcut-f-closes-full-text', [isAllowed('KeyF', 'fulltext'), isAllowed('KeyF', 'toc')].join(), 'true,false');
+  assertEq(C9, 'shortcut-t-closes-contents', [isAllowed('KeyT', 'toc'), isAllowed('KeyT', 'fulltext')].join(), 'true,false');
+
+  // Completion screen: [totalWords, sessionWords, activeMs, wpm] -> averageWpm, elapsedSec, savedSec
+  [
+    ['whole-book-in-one-session', [900, 900, 120000, 500], [450, 120, 150]],
+    ['only-the-last-word-again', [30000, 1, 700, 450], [450, 4000, 5000]],
+    ['second-of-two-sessions', [1000, 400, 60000, 450], [400, 150, 150]],
+    ['slower-than-normal-reading', [900, 900, 600000, 450], [100, 600, 0]],
+    ['very-short-text', [5, 5, 400, 450], [450, 1, 0.5]]
+  ].forEach(([name, [totalWords, sessionWords, activeMs, wpm], expected]) => {
+    const { averageWpm, elapsedSec, savedSec } = computeCompletionStats({ totalWords, sessionWords, activeMs, wpm });
+    assertEq(C9, `completion-${name}`, [averageWpm, elapsedSec, savedSec].join(), expected.join());
+  });
 
   return results;
 }

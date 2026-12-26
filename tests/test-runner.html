@@ -54,14 +54,17 @@
   <script type="module">
     import { runAllTests } from './suite.js';
     import { runStorageTests } from './storage-suite.js';
+    import { runFullTextTests } from './fulltext-suite.js';
 
     const results = runAllTests();
-    const storageResults = await runStorageTests();
-    results.total += storageResults.total;
-    results.passed += storageResults.passed;
-    results.failed += storageResults.failed;
-    Object.assign(results.categories, storageResults.categories);
-    results.failures.push(...storageResults.failures);
+    for (const runSuite of [runStorageTests, runFullTextTests]) {
+      const suiteResults = await runSuite();
+      results.total += suiteResults.total;
+      results.passed += suiteResults.passed;
+      results.failed += suiteResults.failed;
+      Object.assign(results.categories, suiteResults.categories);
+      results.failures.push(...suiteResults.failures);
+    }
     window.__TEST_RESULTS__ = results;
 
     const summaryEl = document.getElementById('summary');
