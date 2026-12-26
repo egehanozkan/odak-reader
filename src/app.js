@@ -11,6 +11,7 @@ import {
   cleanTocTitleText,
   isDecimalOrAbbreviation,
   tokenizeText,
+  countWords,
   computeQuoteFlags
 } from './core/turkish-text.js';
 
@@ -37,6 +38,8 @@ import {
 
 import {
   INITIAL_SAMPLE_TEXTS,
+  findLastReadBook,
+  pickUntitledName,
   createBookStore
 } from './storage/book-store.js';
 
@@ -82,6 +85,7 @@ const AppState = {
   uploadedFileContent: null,
   uploadedFileWords: null,
   uploadedSourceType: null,
+  autoFilledTitle: '',
   wpm: 450,
   theme: 'slate',
   font: 'sans',
@@ -471,7 +475,7 @@ function renderLibrary() {
   elements.libraryEmpty.classList.add('hidden');
   elements.libraryList.classList.remove('hidden');
 
-  const lastActiveBook = AppState.books[0];
+  const lastActiveBook = findLastReadBook(AppState.books);
   if (lastActiveBook && lastActiveBook.totalWords > 0) {
     const hasProgress = (lastActiveBook.progressIndex || 0) > 0;
     const percent = Math.min(100, Math.round(((lastActiveBook.progressIndex || 0) / lastActiveBook.totalWords) * 100));
@@ -1004,6 +1008,7 @@ function getBookWords(book) {
 
 function openReader(book, targetWordIndex = null, autoStart = false, triggerCountdown = false) {
   AppState.activeBook = book;
+  book.lastReadAt = Date.now();
   AppState.words = getBookWords(book);
   AppState.quoteFlags = computeQuoteFlags(AppState.words);
   AppState.sessionWordsCount = 0;
@@ -1469,7 +1474,17 @@ function showUploadedFileUI(fileName, badgeType, metaText, fullContent, words = 
   }
 }
 
+// Replaces the name of an earlier file, but not a title the user has typed
+function fillTitleFromFile(title) {
+  const current = elements.inputTitle.value;
+  if (current && current !== AppState.autoFilledTitle) return;
+  elements.inputTitle.value = title;
+  AppState.autoFilledTitle = title;
+}
+
 function clearUploadedFileUI() {
+  if (elements.inputTitle.value === AppState.autoFilledTitle) elements.inputTitle.value = '';
+  AppState.autoFilledTitle = '';
   AppState.uploadedFileContent = null;
   AppState.uploadedFileWords = null;
   AppState.uploadedSourceType = null;
@@ -1505,9 +1520,7 @@ async function handlePdfUpload(file) {
       }
     );
 
-    if (!elements.inputTitle.value) {
-      elements.inputTitle.value = file.name.replace(/\.[^/.]+$/, '');
-    }
+    fillTitleFromFile(file.name.replace(/\.[^/.]+$/, ''));
 
     elements.dropZone.dataset.pageCount = result.pageCount;
     elements.dropZone.dataset.pageBreaks = JSON.stringify(result.pageBreakIndices);
@@ -1548,9 +1561,7 @@ async function handleDocxUpload(file) {
     delete elements.dropZone.dataset.pageBreaks;
     elements.dropZone.dataset.chapters = JSON.stringify(result.chapters);
 
-    if (!elements.inputTitle.value) {
-      elements.inputTitle.value = file.name.replace(/\.[^/.]+$/, '');
-    }
+    fillTitleFromFile(file.name.replace(/\.[^/.]+$/, ''));
 
     const metaDesc = result.chapters.length > 0
       ? `${result.words.length.toLocaleString('tr-TR')} kelime • ${result.chapters.length} İçindekiler başlığı`
@@ -1576,9 +1587,7 @@ async function handleEpubUpload(file) {
     const arrayBuffer = await file.arrayBuffer();
     const result = await parseEpubArrayBuffer(arrayBuffer, file.name);
 
-    if (!elements.inputTitle.value) {
-      elements.inputTitle.value = result.title;
-    }
+    fillTitleFromFile(result.title);
 
     elements.dropZone.dataset.pageCount = result.pageCount;
     elements.dropZone.dataset.pageBreaks = JSON.stringify(result.pageBreakIndices);
@@ -1611,9 +1620,7 @@ function handleTxtUpload(file) {
       delete elements.dropZone.dataset.pageBreaks;
       elements.dropZone.dataset.chapters = JSON.stringify(result.chapters);
 
-      if (!elements.inputTitle.value) {
-        elements.inputTitle.value = file.name.replace(/\.[^/.]+$/, '');
-      }
+      fillTitleFromFile(file.name.replace(/\.[^/.]+$/, ''));
 
       const metaDesc = result.chapters.length > 0
         ? `${result.words.length.toLocaleString('tr-TR')} kelime • ${result.chapters.length} İçindekiler başlığı`
@@ -1632,9 +1639,8 @@ function updateWordCountPreview() {
     elements.wordCountPreview.textContent = `${AppState.uploadedFileWords.length.toLocaleString('tr-TR')} kelime`;
     return;
   }
-  const sourceText = AppState.uploadedFileContent || elements.inputContent.value;
-  const words = tokenizeText(sourceText);
-  elements.wordCountPreview.textContent = `${words.length.toLocaleString('tr-TR')} kelime`;
+  const wordCount = countWords(AppState.uploadedFileContent || elements.inputContent.value);
+  elements.wordCountPreview.textContent = `${wordCount.toLocaleString('tr-TR')} kelime`;
 }
 
 /* =====================================================================
@@ -1709,7 +1715,7 @@ function initEventListeners() {
   });
 
   elements.btnQuickResume.addEventListener('click', () => {
-    const lastActiveBook = AppState.books[0];
+    const lastActiveBook = findLastReadBook(AppState.books);
     if (!lastActiveBook) return;
     const progress = lastActiveBook.progressIndex || 0;
     if (progress === 0) {
@@ -1769,7 +1775,7 @@ function initEventListeners() {
       showToast('Başlık yalnızca boşluklardan oluşamaz.', '⚠️', 2500);
       return;
     }
-    const title = rawTitle.trim() || 'Adsız metin';
+    const title = rawTitle.trim() || pickUntitledName(AppState.books.map(book => book.title));
     const isFromUploadedFile = Boolean(AppState.uploadedFileContent);
     let content = (AppState.uploadedFileContent || elements.inputContent.value || '').trim();
 

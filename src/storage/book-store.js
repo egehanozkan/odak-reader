@@ -9,6 +9,7 @@
  */
 
 import {
+  trLower,
   normalizeTurkishChars,
   repairBrokenTokens,
   tokenizeText,
@@ -46,6 +47,18 @@ export const INITIAL_SAMPLE_TEXTS = [
     chapters: []
   }
 ];
+
+// Books saved by older versions have no lastReadAt. Among those the first one, the newest, is taken.
+export function findLastReadBook(books) {
+  return books.reduce((last, book) => ((book.lastReadAt || 0) > (last.lastReadAt || 0) ? book : last), books[0]);
+}
+
+export function pickUntitledName(usedTitles) {
+  const used = new Set(usedTitles.map(title => trLower(String(title || '').trim())));
+  let name = 'Adsız metin';
+  for (let n = 2; used.has(trLower(name)); n++) name = `Adsız metin ${n}`;
+  return name;
+}
 
 export function sanitizeSavedBook(book) {
   if (!book) return book;

@@ -12,6 +12,7 @@ import {
   cleanTocTitleText,
   isDecimalOrAbbreviation,
   tokenizeText,
+  countWords,
   computeQuoteFlags
 } from '../src/core/turkish-text.js';
 
@@ -47,6 +48,8 @@ import {
 
 import {
   INITIAL_SAMPLE_TEXTS,
+  findLastReadBook,
+  pickUntitledName,
   sanitizeSavedBook
 } from '../src/storage/book-store.js';
 
@@ -1386,6 +1389,26 @@ export function runAllTests() {
   assertEq(C7, 'escape-single-quote', escapeHtml("Kitap' onfocus='x"), 'Kitap&#39; onfocus=&#39;x');
   assertEq(C7, 'escape-keeps-turkish', escapeHtml('Şiir ve “Ritim” – 1'), 'Şiir ve “Ritim” – 1');
   assertEq(C7, 'escape-empty', escapeHtml(null), '');
+
+  /* =====================================================================
+     9. LIBRARY & READER HELPERS (category 8 is in storage-suite.js)
+     ===================================================================== */
+  const C9 = '9. Library & Reader Helpers';
+
+  // The resume card opens the book that was read last, not the one that was added last
+  const lastRead = books => (findLastReadBook(books) || {}).id;
+  assertEq(C9, 'resume-older-book-that-was-read', lastRead([{ id: 'new' }, { id: 'read', lastReadAt: 5 }]), 'read');
+  assertEq(C9, 'resume-most-recent-reading', lastRead([{ id: 'a', lastReadAt: 5 }, { id: 'b', lastReadAt: 9 }, { id: 'c', lastReadAt: 7 }]), 'b');
+  assertEq(C9, 'resume-without-reading-times', lastRead([{ id: 'new' }, { id: 'old' }]), 'new');
+  assertEq(C9, 'resume-empty-library', lastRead([]), undefined);
+
+  assertEq(C9, 'untitled-first', pickUntitledName(['Kitap']), 'Adsız metin');
+  assertEq(C9, 'untitled-second', pickUntitledName(['Adsız metin']), 'Adsız metin 2');
+  assertEq(C9, 'untitled-ignores-case-and-spaces', pickUntitledName([' ADSIZ METİN ', 'adsız metin 2', null]), 'Adsız metin 3');
+  assertEq(C9, 'untitled-free-number', pickUntitledName(['Adsız metin', 'Adsız metin 3']), 'Adsız metin 2');
+
+  assertEq(C9, 'count-words', countWords('  Bir\n iki\tüç,  dört beş. '), 5);
+  assertEq(C9, 'count-words-empty', [countWords(''), countWords('  \n '), countWords(null)].join(), '0,0,0');
 
   return results;
 }

@@ -908,6 +908,12 @@ export function tokenizeText(rawText, maxWordLimit = 500000, opts = {}) {
   return allWords;
 }
 
+// For the counter next to the paste box. tokenizeText also repairs the text, which takes
+// more than a second for a whole book and would block every key press.
+export function countWords(text) {
+  return (String(text || '').match(/\S+/g) || []).length;
+}
+
 export function computeQuoteFlags(words) {
   const flags = new Array(words.length).fill(false);
   let inQuote = false;
