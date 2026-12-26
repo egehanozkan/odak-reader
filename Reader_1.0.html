@@ -2135,16 +2135,17 @@ function computeQuoteFlags(words) {
  * NEVER get mistaken for a Table of Contents.
  */
 
+// \b only knows ASCII letters, so it finds no end after the "ş" of "Sunuş" and "Giriş"
 function isPrefaceLine(text) {
   if (!text) return false;
   const norm = trLower(String(text).trim());
-  return /^(?:önsöz|ön söz|sunuş|takdim|preface|foreword)\b/.test(norm);
+  return /^(?:önsöz|ön söz|sunuş|takdim|preface|foreword)(?![\p{L}\p{N}_])/u.test(norm);
 }
 
 function isIntroOrChapterHeadingLine(text) {
   if (!text) return false;
   const norm = trLower(String(text).trim());
-  return /^(?:önsöz|ön söz|sunuş|takdim|giriş|bölüm\s*\d+|kısım\s*\d+|proje\s*\d+|chapter\s*\d+|preface|foreword|introduction)\b/.test(norm);
+  return /^(?:önsöz|ön söz|sunuş|takdim|giriş|bölüm\s*\d+|kısım\s*\d+|proje\s*\d+|chapter\s*\d+|preface|foreword|introduction)(?![\p{L}\p{N}_])/u.test(norm);
 }
 
 function isLikelyYearNotPage(num, totalPages = 1000) {
@@ -2261,7 +2262,8 @@ function isTocPage(lines, pageNum, totalPages = 1000, tocBlockEnded = false) {
       hasExplicitTocTitle = true;
       return;
     }
-    lineLengths.push(raw.length);
+    // Dot leaders fill the line up to the page number, only the words tell prose from an entry
+    lineLengths.push(raw.replace(/(?:[.\u2026\u00b7•_-]\s*){3,}/g, ' ').length);
     const parsed = parseTocLineEntry(l, totalPages, false);
     if (parsed) {
       parsedEntries.push(parsed);
@@ -2615,16 +2617,37 @@ function isCoverOrFrontMatterJunkPage(lines, pageNum, lastTocPdfPage = 0) {
   return false;
 }
 
+function isTextSizeLine(lineObj, medianFontSize) {
+  return !(medianFontSize > 0) || !(lineObj.fontSize < medianFontSize * 0.92);
+}
+
+// "Tablo 3.5: ...", "Resim 5 Atatürk ..." and "Levha XII", but not "Tablo 3.5'te ...", "Tabloya baktı" or "resim yapardı"
+function hasCaptionLabel(text) {
+  const lower = trLower(text);
+  const label = lower.match(/^(?:fotoğraf|resim|şekil|tablo|harita|belge|levha|gravür|kaynak)\s*(?:[-–]?\s*(\d+(?:[.\-–]\d+)*[a-z]?|[ıivx]+)(?![\p{L}\d]))?\s*/u);
+  if (!label || text[0] === lower[0]) return false;
+  const rest = text.slice(label[0].length);
+  if (rest.startsWith(':')) return true;
+  return Boolean(label[1]) && (!rest || /^(?:[.)\-–—](?!\s*\p{Ll})|[\p{Lu}“"(])/u.test(rest));
+}
+
 function isPhotoCaptionText(lineObj, medianFontSize, bodyLeftX, bodyWidth, pageHasImages) {
   if (!lineObj || !lineObj.text) return false;
   const trimmed = lineObj.text.trim();
   const lower = trLower(trimmed);
 
-  if (/^(sağ baştan|sol baştan|soldan sağa|sağdan sola|oturanlar|ayaktakiler|üstte|altta|yanda|solda|sağda|ortada|arka sıra|ön sıra|fotoğraf\s*\d*|resim\s*\d*|şekil\s*\d*|tablo\s*\d*|harita\s*\d*|belge\s*\d*|levha\s*\d*|gravür\s*\d*|kaynak\s*:)/i.test(trimmed)) {
+  if (hasCaptionLabel(trimmed)) return true;
+
+  // In the type size of the text only "Soldan sağa: ..." is a caption, "Ortada kimse yoktu." is not
+  if (isTextSizeLine(lineObj, medianFontSize)) {
+    return /(?:^(?:üstte|altta|yanda|solda|sağda|ortada|arka sıra|ön sıra)|sağ baştan|sol baştan|soldan sağa|sağdan sola|oturanlar|ayaktakiler)[^:]{0,12}:/.test(lower);
+  }
+
+  if (/^(?:sağ baştan|sol baştan|soldan sağa|sağdan sola|oturanlar|ayaktakiler|üstte|altta|yanda|solda|sağda|ortada|arka sıra|ön sıra)(?!\p{L})/u.test(lower) && trimmed[0] !== lower[0]) {
     return true;
   }
 
-  if ((lower.includes('sağ baştan') || lower.includes('sol baştan') || lower.includes('soldan sağa') || lower.includes('oturanlar:') || lower.includes('ayaktakiler:')) && trimmed.length < 250) {
+  if (/sağ baştan|sol baştan|soldan sağa|oturanlar:|ayaktakiler:/.test(lower) && trimmed.length < 250) {
     return true;
   }
 
@@ -2648,31 +2671,82 @@ function isPhotoCaptionText(lineObj, medianFontSize, bodyLeftX, bodyWidth, pageH
   return false;
 }
 
+// "3", "3.", "[3]", "*" or "†" at the start of a line (\uF02A is the asterisk of the Symbol font),
+// but not the start of "3.5", "294-348", "16(1)" or "10 Mart"
+const FOOTNOTE_MARK_RX = /^(?:[*∗†‡§\uF02A]|\[\d{1,3}\]|\d{1,3}(?!\d|\s?[.,(–-]\s?\d|\s?(?:ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)))/i;
+// "20. yüzyılın" and "100 akçe" go on with a sentence, "3 age., s. 64" and "4. bkz. ..." do not
+const COUNTED_WORD_RX = /^\d{1,3}\.?\s(?!a\.|ag[emt]|bkz|krş|ibid|aynı|adı geçen|see|cf)\p{Ll}/u;
+const hasFootnoteMark = text => FOOTNOTE_MARK_RX.test(text) && !COUNTED_WORD_RX.test(text);
+
 function isFootnoteStartLine(lineObj, medianFontSize, isLowerHalf) {
-  if (!lineObj || !lineObj.text) return false;
+  if (!lineObj || !lineObj.text || !isLowerHalf) return false;
   const trimmed = lineObj.text.trim();
-  if (/^(\*{1,4}|†|\[\d+\])\s*\S+/.test(trimmed)) {
+  if (!isTextSizeLine(lineObj, medianFontSize)) {
+    return hasFootnoteMark(trimmed);
+  }
+
+  // Same type size as the text, as in scanned books: "33 Sinan Meydan, ... Kitabevi", "102 age.,s.64."
+  // Lines such as "250 sayfalık", "20. yüzyıl", "6.3 Yöntem" and "19 Mayıs" belong to the text.
+  if (/^\d{1,3}\s*(?:age\.|a\.g\.e|agm|bkz\.?|ibid|aynı eser)/i.test(trimmed)) {
     return true;
   }
-  if (isLowerHalf && medianFontSize > 0 && lineObj.fontSize < medianFontSize * 0.92) {
+  if (!/^\d{1,3}\s?["“'‘]?[A-ZĞÜŞİÖÇ]/.test(trimmed) || !hasFootnoteMark(trimmed)) {
+    return false;
+  }
+  if (/[a-zA-ZğüşıöçĞÜŞİÖÇ]{22,}/.test(trimmed)) {
     return true;
   }
-  if (isLowerHalf && /^\d{1,3}\s?\S/.test(trimmed)) {
-    if (/^\d{1,3}\s*(?:age\.|a\.g\.e|agm|bkz\.?|ibid|aynı eser)/i.test(trimmed)) {
-      return true;
+  if (/a\.g\.e|bkz\.|çev\.|yayın|kitabevi|basımevi|\bcilt\b|sayfa|\bs\.\s*\d|bas\.,/i.test(trimmed)) {
+    return true;
+  }
+  // Glued OCR footnote like "33BediaAkarsu,AtatürkDevrimiveTemelleri,3.bas.,İstanbul,2003,s.180"
+  return /^\d{1,3}[A-ZĞÜŞİÖÇ][a-zğüşıöç]+[A-ZĞÜŞİÖÇ]/.test(trimmed);
+}
+
+// "[3] Yazar ..." with "[4] ..." further down opens a list of notes. A single "[3] Yazar ..." or "* ..." is a note when
+// it stands apart from the text and its mark occurs above. A bullet or a citation such as "[3], ..." does neither.
+function opensNotes(lines, idx, isLowerHalf) {
+  const mark = lines[idx].text.trim().match(/^(?:(?:\*{1,4}|[†‡])(?=\s*\S)|\[(\d{1,3})\](?=\s*(?:["“‘(]?\p{Lu}|https?:|www\.)))/u);
+  if (!mark || lines.slice(idx + 1).some(l => l.fontSize > lines[idx].fontSize * 1.1)) return false;
+  if (mark[1] && lines.slice(idx + 1).some(l => l.text.trim().startsWith(`[${Number(mark[1]) + 1}]`))) return true;
+  const standsApart = lines[idx].gapAbove > lines[idx].fontSize * 1.5;
+  return standsApart && isLowerHalf(lines[idx]) && lines.slice(0, idx).some(l => l.text.trim().indexOf(mark[0]) > 0);
+}
+
+/**
+ * Index of the first footnote line on a page, or -1.
+ * Footnotes run down to the bottom of the page. A citation, a superscript or a quote in small type
+ * can look like the start of one, but the text continues below it.
+ */
+function findFootnoteStart(lines, medianFontSize, isLowerHalf, openNoteFontSize = 0) {
+  const isLongLine = l => l.text.length > 38;
+  // A page can hold nothing but small type, such as a document in an appendix
+  const textFontSize = lines.some(l => isTextSizeLine(l, medianFontSize))
+    ? medianFontSize
+    : Math.max(0, ...lines.filter(isLongLine).map(l => l.fontSize));
+  const isTextLine = l => isTextSizeLine(l, textFontSize);
+  // A page number in the margin can share a line with a note number ("3 78")
+  const isBareNumber = l => /^[\d\s]{1,10}$/.test(l.text);
+
+  let blockStart = lines.length;
+  while (blockStart > 0 && (!isTextLine(lines[blockStart - 1]) || isBareNumber(lines[blockStart - 1]))) blockStart--;
+  while (blockStart < lines.length && isTextLine(lines[blockStart])) blockStart++;
+
+  if (blockStart > 0 && blockStart < lines.length) {
+    // A long note goes on at the bottom of the next page, without a mark
+    if (openNoteFontSize > 0 && Math.abs(lines[blockStart].fontSize - openNoteFontSize) < 0.3) {
+      return blockStart;
     }
-    if (/[a-zA-ZğüşıöçĞÜŞİÖÇ]{22,}/.test(trimmed)) {
-      return true;
-    }
-    if (/(a\.g\.e|bkz\.|çev\.|yayınları|yayın|kitabevi|basımevi|cilt|sayfa|s\.\s*\d|bas\.,)/i.test(trimmed)) {
-      return true;
-    }
-    // Glued OCR footnote like "33BediaAkarsu,AtatürkDevrimiveTemelleri,3.bas.,İstanbul,2003,s.180"
-    if (/^\d{1,3}[A-ZĞÜŞİÖÇ][a-zğüşıöç]+[A-ZĞÜŞİÖÇ]/.test(trimmed)) {
-      return true;
+    const hasTextAbove = lines.slice(0, blockStart).some(l => isTextLine(l) && isLongLine(l));
+    const marked = lines.findIndex((l, idx) => idx >= blockStart && hasFootnoteMark(l.text.trim()));
+    if (marked >= 0 && (hasTextAbove || isLowerHalf(lines[marked]))) {
+      return marked;
     }
   }
-  return false;
+  return lines.findIndex((l, idx) =>
+    opensNotes(lines, idx, isLowerHalf) ||
+    (isTextLine(l) && isFootnoteStartLine(l, textFontSize, isLowerHalf(l)))
+  );
 }
 
 function extractStructuredLinesFromPage(content, opts = {}) {
@@ -3182,6 +3256,7 @@ function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], options =
   const autoNoTocChapters = [];
   let seenFirstProsePage = false;
   let detectedBackNotesChapter = false;
+  let openNoteFontSize = 0; // type size of a footnote that was cut off at the end of the previous page
 
   // Pre-check if document has later prose pages (so cover/translator half-titles <= p.4 can be skipped safely)
   const hasLaterProsePage = rawPages.some(p =>
@@ -3259,15 +3334,56 @@ function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], options =
     const pageSpanY = Math.max(100, (p.maxY || 800) - (p.minY || 0));
     const filteredLineObjs = [];
     const rawHeadingLinesOnPage = [];
-    let hitFootnoteBlock = false;
     let skipCaptionContinuation = 0;
+    let captionFontSize = 0;
+    // The lines of one caption share a type size, a note number inside a quote is much smaller than the quote
+    const isSameTypeSize = (a, b) => Math.abs(a - b) <= Math.max(a, b) * 0.1;
+
+    const isPageNumberLine = lineIdx =>
+      (lineIdx === 0 || lineIdx === lines.length - 1) && /^\d{1,4}$/.test(lines[lineIdx].text.trim());
+
+    // Confirmed running header/footer OR small-font "<num> • <title>" running header
+    const isRunningHeaderOrFooter = lineIdx => {
+      if (!smartPdfClean || (lineIdx !== firstNonNumIdx && lineIdx !== lastNonNumIdx)) return false;
+      const line = lines[lineIdx].text.trim();
+      const candNorm = normalizeHeaderCandidate(line);
+      const isBulletedPageHeader =
+        lines.length >= 3 &&
+        (lineIdx === 0 || lineIdx === lines.length - 1) &&
+        lines[lineIdx].fontSize < effectiveBodyFs * 0.95 &&
+        /^(?:\d{1,4}\s*[•|·\-–—]\s*\S.+|\S.+\s*[•|·\-–—]\s*\d{1,4})$/.test(line);
+      const isRunning =
+        isBulletedPageHeader ||
+        (lineIdx === firstNonNumIdx && candNorm && runningTopHeaders.has(candNorm)) ||
+        (lineIdx === lastNonNumIdx && candNorm && runningBottomFooters.has(candNorm));
+      if (!isRunning) return false;
+      const matchedTocList = tocNormMap.get(normalizeForMatch(line)) || tocNormMap.get(candNorm);
+      const isRealTocHeadingHere = Boolean(
+        matchedTocList && matchedTocList.some(e => isPageCompatibleWithTocEntry(e, displayPageNum, i))
+      );
+      return !isRealTocHeadingHere;
+    };
+
+    let footnoteStartIdx = lines.length;
+    if (smartPdfClean) {
+      const contentLines = lines.filter((l, idx) => l.text.trim() && !isPageNumberLine(idx) && !isRunningHeaderOrFooter(idx));
+      const isLowerHalf = l => ((p.maxY || 800) - (l.y || 400)) > pageSpanY * 0.40;
+      const start = findFootnoteStart(contentLines, effectiveBodyFs, isLowerHalf, openNoteFontSize);
+      openNoteFontSize = 0;
+      if (start >= 0) {
+        footnoteStartIdx = lines.indexOf(contentLines[start]);
+        const lastLine = contentLines[contentLines.length - 1];
+        // "... tarihinde kabul edildi." and "s. 45." end a note, "... Ankara 1988, s." does not
+        if (!/(?:\d|\p{L}{3})[.!?…”"’')\]]+$/u.test(lastLine.text.trim())) openNoteFontSize = lastLine.fontSize;
+      }
+    }
 
     for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
       const lineObj = lines[lineIdx];
       const line = lineObj.text.trim();
       if (!line) continue;
 
-      if ((lineIdx === 0 || lineIdx === lines.length - 1) && /^\d{1,4}$/.test(line)) {
+      if (isPageNumberLine(lineIdx) || isRunningHeaderOrFooter(lineIdx) || lineIdx >= footnoteStartIdx) {
         continue;
       }
 
@@ -3286,40 +3402,11 @@ function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], options =
         }
       }
 
-      // Drop confirmed running header/footer OR small-font "<num> • <title>" running header
-      if (smartPdfClean && (lineIdx === firstNonNumIdx || lineIdx === lastNonNumIdx)) {
-        const candNorm = normalizeHeaderCandidate(line);
-        const isBulletedPageHeader =
-          lines.length >= 3 &&
-          (lineIdx === 0 || lineIdx === lines.length - 1) &&
-          lineObj.fontSize < effectiveBodyFs * 0.95 &&
-          /^(?:\d{1,4}\s*[•|·\-–—]\s*\S.+|\S.+\s*[•|·\-–—]\s*\d{1,4})$/.test(line);
-        const isRunning =
-          isBulletedPageHeader ||
-          (lineIdx === firstNonNumIdx && candNorm && runningTopHeaders.has(candNorm)) ||
-          (lineIdx === lastNonNumIdx && candNorm && runningBottomFooters.has(candNorm));
-        if (isRunning) {
-          const lineNormFull = normalizeForMatch(line);
-          const matchedTocList = tocNormMap.get(lineNormFull) || tocNormMap.get(candNorm);
-          const isRealTocHeadingHere = Boolean(
-            matchedTocList && matchedTocList.some(e => isPageCompatibleWithTocEntry(e, displayPageNum, i))
-          );
-          if (!isRealTocHeadingHere) {
-            continue;
-          }
-        }
-      }
-
-      const isLowerHalf = ((p.maxY || 800) - (lineObj.y || 400)) > pageSpanY * 0.40;
-      if (smartPdfClean && isFootnoteStartLine(lineObj, effectiveBodyFs, isLowerHalf)) {
-        hitFootnoteBlock = true;
-      }
-      if (smartPdfClean && hitFootnoteBlock) {
-        continue;
-      }
-
       if (skipCaptionContinuation > 0) {
-        if (effectiveBodyFs > 0 && lineObj.fontSize >= effectiveBodyFs * 0.94) {
+        if (
+          (effectiveBodyFs > 0 && lineObj.fontSize >= effectiveBodyFs * 0.94) ||
+          (lineObj.fontSize > captionFontSize && !isSameTypeSize(lineObj.fontSize, captionFontSize))
+        ) {
           skipCaptionContinuation = 0;
         } else {
           skipCaptionContinuation--;
@@ -3336,6 +3423,7 @@ function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], options =
           const prevIsSmallCaption = effectiveBodyFs > 0 && prevObj.fontSize > 0 && prevObj.fontSize < effectiveBodyFs * 0.94;
           if (
             prevIsSmallCaption &&
+            isSameTypeSize(prevObj.fontSize, lineObj.fontSize) &&
             prevAdded.length < 95 &&
             (!/[.!?]$/.test(prevAdded) || /(yılında|günlerinde|sırasında|birlikte|hatırası|önünde|kongresi|cephesi)/i.test(prevAdded))
           ) {
@@ -3343,6 +3431,7 @@ function assemblePdfDocumentFromRawPages(rawPages, nativeOutline = [], options =
           }
         }
         skipCaptionContinuation = 2;
+        captionFontSize = lineObj.fontSize;
         continue;
       }
 

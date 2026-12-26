@@ -17,6 +17,7 @@ import {
 
 import {
   isPrefaceLine,
+  isIntroOrChapterHeadingLine,
   isLikelyYearNotPage,
   parseTocLineEntry,
   isTocPage,
@@ -29,6 +30,7 @@ import {
   isPublisherOrBioPage,
   isCoverOrFrontMatterJunkPage,
   isFootnoteStartLine,
+  isPhotoCaptionText,
   extractStructuredLinesFromPage,
   assemblePdfDocumentFromRawPages,
   parseTxtString
@@ -566,6 +568,25 @@ export function runAllTests() {
     isPublisherOrBioPage('ISBN 978-975-0000-00-0 Sertifika No 12345 Tüm hakları saklıdır Baskı ve cilt Matbaa', [{ text: 'Künye' }], 2)
   );
   assertTrue(C4, 'preface-detect-tr', isPrefaceLine('ÖN SÖZ'));
+  ['Sunuş', 'SUNUŞ', 'Sunuş ve Teşekkür', 'Takdim'].forEach(title => assertTrue(C4, `preface-detect-${title}`, isPrefaceLine(title)));
+  ['Giriş', 'GİRİŞ', 'Giriş: Kuram', 'Sunuş', 'Bölüm 2'].forEach(title => assertTrue(C4, `intro-detect-${title}`, isIntroOrChapterHeadingLine(title)));
+  ['Sunuşu kendisi yazdı.', 'Girişim Sermayesi', 'Önsözde anlatılır.'].forEach(text => assertEq(C4, `intro-detect-longer-word-${text}`, isIntroOrChapterHeadingLine(text), false));
+  ['Önsöz', 'Sunuş', 'Giriş'].forEach(title => {
+    const lines = [title, 'Bu kitabın yazarı 1905 yılında Edirne’de doğdu ve ilk ve orta öğrenimini orada tamamladı.', 'Bu yazı onun hayatını anlatır.'];
+    const pages = [lines, ['Birinci bölümün metni burada başlar ve uzun süre devam eder.']].map((page, k) => ({
+      pdfPageNum: 6 + k * 14,
+      lines: page.map((text, i) => ({ text, y: 740 - i * 16, fontSize: 11 }))
+    }));
+    assertTrue(C4, `preface-page-kept-${title}`, assemblePdfDocumentFromRawPages(pages, [], { totalPages: 100 }).finalText.includes('Bu yazı onun hayatını anlatır.'));
+  });
+
+  // Dot leaders can be longer than the title, the length of the line says nothing about prose
+  const leaderTitles = ['Denizin Sesi', 'Uzak Kıyılar', 'Rüzgârın Yönü', 'Gece Yolculuğu', 'Son Liman'];
+  [40, 95, 150].forEach(dots => {
+    const entries = leaderTitles.map((title, k) => ({ text: `${title} ${'.'.repeat(dots)} ${5 + k * 4}` }));
+    assertTrue(C4, `toc-leaders-${dots}-with-title`, isTocPage([{ text: 'İçindekiler' }, ...entries], 2, 60, false));
+    assertTrue(C4, `toc-leaders-${dots}-without-title`, isTocPage(entries, 2, 60, false));
+  });
   assertEq(C4, 'parse-txt-no-toc', parseTxtString('Merhaba dünya.\nBu kısa bir deneme metnidir.').chapters.length, 0);
 
   /* =====================================================================
@@ -1206,6 +1227,87 @@ export function runAllTests() {
   assertEq(C6, 'footnote-glued-22let-filtered', isFootnoteStartLine({ text: '218 Selçukludönemindehiçbirzamanlaiklikdiyebirkavramyoktur.', fontSize: 10 }, 10, true), true);
   assertEq(C6, 'footnote-age-filtered', isFootnoteStartLine({ text: '102 age.,s.64.', fontSize: 10 }, 10, true), true);
   assertEq(C6, 'footnote-normal-body-kept', isFootnoteStartLine({ text: '218 öğrenci okuldan başarıyla mezun olmuştur.', fontSize: 10 }, 10, true), false);
+
+  // 6M. Footnotes leave the text, but a citation, a note number or a quote does not take the rest of the page with it.
+  // One line is [text, fontSize = 11, gapAbove = 14].
+  const bodyLines = n => Array.from({ length: n }, (_, k) => [`Kasabanın ${k + 1}. sokağında dükkânlar sabah erkenden açılır ve akşama kadar kapanmazdı.`]);
+  const readPages = (...pages) => {
+    const rawPages = [bodyLines(30), bodyLines(30), ...pages].map((items, pageIdx) => {
+      let y = 760;
+      const lines = items.map(([text, fontSize = 11, gapAbove = 14], k) => {
+        y -= k ? gapAbove : 0;
+        return { text, y, minX: 60, maxX: 420, fontSize, gapAbove: k ? gapAbove : 0 };
+      });
+      return { pdfPageNum: 10 + pageIdx, lines, medianFontSize: 11, minY: y, maxY: 760, bodyLeftX: 60, bodyWidth: 400 };
+    });
+    return assemblePdfDocumentFromRawPages(rawPages, [], { totalPages: 60 }).finalText;
+  };
+  const lastLine = ['Kervan ertesi gün yola çıktı.'];
+  const quote = [['“Şehrin balıkhanesinde balık o kadar bol ve ucuzdur ki bazen yüz tanesini', 9.5, 20], ['bir akçeye almak bile mümkün olur” (s. 48)', 9.5, 11]];
+  const smallPage = n => Array.from({ length: n }, (_, k) => [`${k % 4 ? '' : `${k + 1} `}Bayezid sancağının mutasarrıfı bu belgeyi divana arz etmiştir`, 9.9]);
+
+  [
+    ['citation-at-line-start', [...bodyLines(20), ['[16] numaralı çalışma da aynı sonuca varır.'], ...bodyLines(12), lastLine]],
+    ['two-citations-at-line-start', [...bodyLines(14), ['[5] ile ölçülen değerler birbirine yakındır.'], ...bodyLines(8), ['[6], [7] ve sonraki çalışmalar bunu doğrular.'], ...bodyLines(8), lastLine], ['sonraki çalışmalar']],
+    ['note-number-on-its-own-line', [...bodyLines(20), ['4', 7, 10], ['Pazar o yıl kurulmadı.', 11, 4], ...bodyLines(12), lastLine]],
+    ['quote-in-the-middle', [...bodyLines(20), ...quote, ...bodyLines(12), lastLine], ['bir akçeye almak']],
+    ['quote-at-the-bottom', [lastLine, ...bodyLines(28), ...quote], ['bazen yüz tanesini', 'bir akçeye almak']],
+    ['century-in-a-quote', [lastLine, ...bodyLines(28), ['“Kasabanın nüfusu hızla artmış ve çarşı büyümüştür.', 9.5, 20], ['20. yüzyılın ikinci yarısında köyden göç alır.', 9.5, 11], ['100 akçe vergi verilir.”', 9.5, 11]], ['yüzyılın ikinci yarısında', '100 akçe vergi']],
+    ['note-number-in-a-quote', [...bodyLines(10), quote[0], ['12', 6, 7], quote[1], ...bodyLines(20), lastLine], ['bazen yüz tanesini', 'bir akçeye almak']],
+    ['bullets', [...bodyLines(18), ['* Birinci madde pazarın gününü anlatır.', 11, 20], ['* İkinci madde dükkânların saatini anlatır.'], ...bodyLines(10), lastLine], ['İkinci madde']],
+    ['number-of-pages', [...bodyLines(20), ['250 sayfalık kitap 1928 yılında yayımlandı.'], ...bodyLines(10), lastLine], ['250 sayfalık']],
+    ['date', [...bodyLines(20), ['19 Mayıs 1919 tarihli gazete yayınları bunu yazar.'], ...bodyLines(10), lastLine], ['19 Mayıs']],
+    ['section-number', [...bodyLines(20), ['6.3 Yayın Dünyası'], ...bodyLines(10), lastLine], ['Yayın Dünyası']],
+    ['page-in-small-type', [...smallPage(40), ['Belge burada sona erer.', 9.9], [...lastLine, 9.9]], ['Belge burada sona erer.']],
+    ['page-in-small-type-below-a-heading', [['Ek 1'], ...smallPage(40), [...lastLine, 9.9]]],
+    ['text-below-a-list-of-notes', [...bodyLines(10), ['[1] Halil İnalcık, Devlet-i Aliyye, 2009.', 9, 20], ['[2] İlber Ortaylı, Türklerin Tarihi, 2015.', 9, 11], ...bodyLines(12), lastLine]]
+  ].forEach(([name, page, kept = []]) => {
+    const text = readPages(page);
+    [...lastLine, ...kept].forEach(part => assertTrue(C6, `footnote-text-kept-${name}`, text.includes(part)));
+  });
+
+  const note = 'Halil İnalcık, Devlet-i Aliyye, İstanbul 2009, s. 45.';
+  [
+    ['number-above-the-line', [...bodyLines(30), ['3', 6, 26], [note, 9, 4], ['4', 6, 10], [note, 9, 4]]],
+    ['number-on-the-line', [...bodyLines(30), [`3 ${note}`, 9, 26]]],
+    ['number-with-a-dot', [...bodyLines(30), [`3. ${note}`, 9, 26]]],
+    ['abbreviation', [...bodyLines(30), ['3 a.g.e., s. 64 (Halil İnalcık).', 9, 26]]],
+    ['page-number-below', [...bodyLines(30), [`3 ${note}`, 9, 26], ['118', 11, 20]]],
+    ['page-number-beside', [...bodyLines(30), ['2', 6, 26], [note, 9, 4], ['3 118', 11, 6], [note, 9, 5], ['4', 6, 10], [note, 9, 4]]],
+    ['asterisk', [...bodyLines(30), ['*', 6, 26], [note, 9, 4]]],
+    ['operator-asterisk', [...bodyLines(30), ['\u2217', 6, 26], [note, 9, 4]]],
+    ['symbol-font-asterisk', [...bodyLines(30), ['\uF02A', 6, 26], [note, 9, 4]]],
+    ['below-a-quote', [...bodyLines(22), ...quote, [`7 ${note}`, 9, 24]], ['bir akçeye almak']],
+    ['below-short-lines', [['— Geldin mi?'], ['— Geldim.'], ['Oturdu.'], ['— Çay ister misin?'], [`* ${note}`, 9, 400]], ['Oturdu.']],
+    ['on-a-page-in-small-type', [...smallPage(40), [`5 ${note}`, 8.7, 20]], ['bu belgeyi divana']],
+    ['size-of-the-text', [...bodyLines(30), ['102 age., s. 64.', 11, 26], ['103 Sinan Meydan, Akl-ı Kemal, İnkılap Kitabevi, Halil İnalcık']]],
+    ['size-of-the-text-asterisk', [...bodyLines(20), ['Bu sözcük* yörede başka anlamda kullanılır.'], ...bodyLines(8), [`* ${note}`, 11, 26]], ['yörede başka anlamda']],
+    ['numbered-list', [...bodyLines(10), [`[1] ${note}`, 11, 20], [`[2] ${note}`]]]
+  ].forEach(([name, page, kept = []]) => {
+    const text = readPages(page);
+    assertEq(C6, `footnote-removed-${name}`, text.includes('Halil İnalcık'), false);
+    kept.forEach(part => assertTrue(C6, `footnote-removed-text-kept-${name}`, text.includes(part)));
+  });
+
+  const longNote = readPages(
+    [...bodyLines(30), ['3 Bu konuda uzun bir açıklama yapmak gerekir, çünkü eldeki', 9, 26]],
+    [...bodyLines(30), ['belgeler birbirini tutmaz.', 9, 26]]
+  );
+  assertEq(C6, 'footnote-removed-continued-on-next-page', longNote.includes('birbirini tutmaz'), false);
+
+  // 6N. Captions: a label is one, a sentence that starts with the same word is not
+  const isCaption = (text, fontSize = 11, gapAbove = 14) => isPhotoCaptionText({ text, fontSize, gapAbove }, 11, 60, 400, false);
+  [
+    'Resim 5', 'Resim 5. Atatürk ve arkadaşları', 'Resim 5 Atatürk Ankara’da', 'Tablo 3.5: Nüfus artışı', 'Tablo I: Gelirler', 'TABLO 4: GELİRLER',
+    'Levha XII', 'Fotoğraf: Ali Veli', 'Kaynak: TÜİK, 2019', 'Soldan sağa: Ali, Veli, Ayşe', 'Üstte: Eski köprü', 'Oturanlar: Ali, Veli'
+  ].forEach(text => assertTrue(C6, `caption-label-${text}`, isCaption(text)));
+  [
+    'Tabloya uzun uzun baktı.', 'Tablo 3.5’te görüldüğü gibi nüfus artmıştır.', 'Tablo 3.5. incelendiğinde artış görülür.', 'tablo 3 (s. 12) bunu gösterir.', 'tablolar seti olarak dönem sonu finansal durum tablosu',
+    'Resim ve Heykel Müzesi’ne gittik.', 'Belge 1923 tarihlidir.', 'şekilde anlatılmıştır.', 'Ortada kimse yoktu.', 'yandan da yeni devlet yapılanmasına karşı', 'Yazı soldan sağa yazılır.'
+  ].forEach(text => assertEq(C6, `caption-sentence-${text}`, isCaption(text), false));
+  assertEq(C6, 'caption-sentence-below-heading', isCaption('Ailesiyle birlikte köye döndü.', 11, 60), false);
+  assertTrue(C6, 'caption-small-type', isCaption('Ortada Mustafa Kemal Paşa', 9.5));
+  assertTrue(C6, 'caption-small-type-below-picture', isCaption('Ankara Garı’nda İsmet Paşa ile birlikte', 9.5, 60));
 
   // Colon + split uppercase OCR repair
   assertEq(C6, 'colon-split-capital', repairBrokenTokens('Tuğrul Bey’den Atatürk’e Uzanan Çizgi:L aiklik'), 'Tuğrul Bey’den Atatürk’e Uzanan Çizgi: Laiklik');

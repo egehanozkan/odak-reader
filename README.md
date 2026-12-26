@@ -41,7 +41,7 @@ Reader/
 │       └── fulltext-virtual.js # 600 kelimelik sanal tam-metin oluşturucu
 ├── tests/
 │   ├── test-runner.html        # Tarayıcı tabanlı otomatik test arayüzü
-│   ├── suite.js                # 1.910 doğrulama testi (7 kategori)
+│   ├── suite.js                # 2.004 doğrulama testi (7 kategori)
 │   └── storage-suite.js        # 41 kitaplık kayıt testi (IndexedDB hataları, açık sekmeler)
 └── scripts/
     └── build-singlefile.ps1    # Modüler kodu tek HTML dosyasına derleyen PowerShell betiği
@@ -64,7 +64,7 @@ python -m http.server 8080
 
 Ardından tarayıcıdan:
 - Uygulama için: `http://localhost:8080/index.html`
-- Otomatik test paketi (1.951 test) için: `http://localhost:8080/tests/test-runner.html`
+- Otomatik test paketi (2.045 test) için: `http://localhost:8080/tests/test-runner.html`
 
 Modüler dosyalarda (`src/`, `index.html`, `styles.css`) değişiklik yaptıktan sonra tek dosya sürümünü güncellemek için:
 

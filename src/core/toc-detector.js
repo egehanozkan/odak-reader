@@ -12,16 +12,17 @@ import {
   isEnglishDocument
 } from './turkish-text.js';
 
+// \b only knows ASCII letters, so it finds no end after the "ş" of "Sunuş" and "Giriş"
 export function isPrefaceLine(text) {
   if (!text) return false;
   const norm = trLower(String(text).trim());
-  return /^(?:önsöz|ön söz|sunuş|takdim|preface|foreword)\b/.test(norm);
+  return /^(?:önsöz|ön söz|sunuş|takdim|preface|foreword)(?![\p{L}\p{N}_])/u.test(norm);
 }
 
 export function isIntroOrChapterHeadingLine(text) {
   if (!text) return false;
   const norm = trLower(String(text).trim());
-  return /^(?:önsöz|ön söz|sunuş|takdim|giriş|bölüm\s*\d+|kısım\s*\d+|proje\s*\d+|chapter\s*\d+|preface|foreword|introduction)\b/.test(norm);
+  return /^(?:önsöz|ön söz|sunuş|takdim|giriş|bölüm\s*\d+|kısım\s*\d+|proje\s*\d+|chapter\s*\d+|preface|foreword|introduction)(?![\p{L}\p{N}_])/u.test(norm);
 }
 
 export function isLikelyYearNotPage(num, totalPages = 1000) {
@@ -138,7 +139,8 @@ export function isTocPage(lines, pageNum, totalPages = 1000, tocBlockEnded = fal
       hasExplicitTocTitle = true;
       return;
     }
-    lineLengths.push(raw.length);
+    // Dot leaders fill the line up to the page number, only the words tell prose from an entry
+    lineLengths.push(raw.replace(/(?:[.\u2026\u00b7•_-]\s*){3,}/g, ' ').length);
     const parsed = parseTocLineEntry(l, totalPages, false);
     if (parsed) {
       parsedEntries.push(parsed);
