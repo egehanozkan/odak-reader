@@ -138,7 +138,8 @@ export function isTocPage(lines, pageNum, totalPages = 1000, tocBlockEnded = fal
       hasExplicitTocTitle = true;
       return;
     }
-    lineLengths.push(raw.length);
+    // Dot leaders fill the line up to the page number, only the words tell prose from an entry
+    lineLengths.push(raw.replace(/(?:[.\u2026\u00b7•_-]\s*){3,}/g, ' ').length);
     const parsed = parseTocLineEntry(l, totalPages, false);
     if (parsed) {
       parsedEntries.push(parsed);
