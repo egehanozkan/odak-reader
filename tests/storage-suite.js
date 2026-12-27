@@ -414,6 +414,32 @@ export async function runStorageTests() {
       check('daily-goal-persists', reloaded.dailyWordGoal, 2000);
       check('wpm-persists', reloaded.wpm, 515);
     });
+
+    await test('pacer-speed-is-not-saved', async () => {
+      const tab = await openTab();
+      tab.store.savePreferencesSnapshot({
+        wpm: 640,
+        pacerBaseWpm: 500,
+        theme: 'slate',
+        font: 'sans',
+        fontSize: '46px',
+        orpColor: '#f59e0b'
+      });
+      check('chosen-speed-is-saved-not-pacer-speed', tab.store.loadPreferences('2026-12-27').wpm, 500);
+      tab.store.savePreferencesSnapshot({ wpm: 640, pacerBaseWpm: null, theme: 'slate', font: 'sans', fontSize: '46px', orpColor: '#f59e0b' });
+      check('speed-is-saved-without-pacer', tab.store.loadPreferences('2026-12-27').wpm, 640);
+    });
+
+    await test('backup-meta', async () => {
+      const tab = await openTab();
+      check('first-start-sets-install-time', tab.store.getBackupMeta(1000), { installedAt: 1000, lastBackupAt: 0, lastReminderAt: 0 });
+      check('install-time-is-set-once', tab.store.getBackupMeta(5000).installedAt, 1000);
+      tab.store.markBackupDone(7000);
+      tab.store.markBackupReminded(8000);
+      check('backup-and-reminder-times-are-kept', tab.store.getBackupMeta(9000), { installedAt: 1000, lastBackupAt: 7000, lastReminderAt: 8000 });
+      const nextTab = await openTab();
+      check('another-start-reads-the-same-times', nextTab.store.getBackupMeta(9500).lastBackupAt, 7000);
+    });
   } finally {
     IDBObjectStore.prototype.put = realPut;
     restoreLocalStorage();

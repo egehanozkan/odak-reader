@@ -62,7 +62,10 @@ import {
   computeDailyGoalProgress,
   serializeLibraryBackup,
   parseLibraryBackup,
-  mergeLibraryBackup
+  mergeLibraryBackup,
+  createUniqueId,
+  sanitizeImportedId,
+  shouldRemindBackup
 } from '../src/storage/book-store.js';
 
 import {
@@ -1727,6 +1730,63 @@ export function runAllTests() {
   const wrappedTrunc = wrapCardTextLines('Bir iki üç dört beş altı yedi sekiz dokuz on', 100, (s) => s.length * 10, 2);
   assertEq(C10, 'quote-card-wrap-ellipsis', wrappedTrunc.length, 2);
   assertEq(C10, 'quote-card-wrap-ends-ellipsis', wrappedTrunc[1].endsWith('…'), true);
+
+  // v1.2: ids that never collide
+  const manyIds = new Set(Array.from({ length: 2000 }, () => createUniqueId('bm')));
+  assertEq(C10, 'unique-ids-never-collide', manyIds.size, 2000);
+  assertEq(C10, 'unique-id-keeps-prefix', createUniqueId('book').startsWith('book-'), true);
+
+  // v1.2: ids from a backup file are untrusted
+  assertEq(C10, 'import-id-keeps-safe-chars', sanitizeImportedId('book-123_a.b:c'), 'book-123_a.b:c');
+  assertEq(C10, 'import-id-strips-markup', sanitizeImportedId('x" onmouseover="alert(1)'), 'x__onmouseover__alert_1_');
+  assertEq(C10, 'import-id-empty-uses-fallback', sanitizeImportedId('   ', 'fb'), 'fb');
+  assertEq(C10, 'import-id-non-string-uses-fallback', sanitizeImportedId(42, 'fb'), 'fb');
+  assertEq(C10, 'import-id-is-truncated', sanitizeImportedId('a'.repeat(200)).length, 80);
+
+  const hostileId = 'a"><img src=x onerror=alert(1)>';
+  const hostile = parseLibraryBackup(JSON.stringify({
+    books: [{ id: hostileId, title: 'Kötü', content: 'Bir iki üç dört.', totalWords: 4 }],
+    bookmarks: [{ id: 'bm"x', bookId: hostileId, sentence: 'Bir iki.', note: 'n'.repeat(900) }],
+    preferences: { theme: '<script>', font: 'comic', fontSize: '99px', orpColor: 'red', wpm: 50000, dailyWordGoal: 2500 }
+  }));
+  assertEq(C10, 'hostile-backup-parses', hostile.ok, true);
+  assertEq(C10, 'hostile-book-id-is-safe', /^[A-Za-z0-9_.:-]+$/.test(hostile.books[0].id), true);
+  assertEq(C10, 'hostile-bookmark-id-is-safe', /^[A-Za-z0-9_.:-]+$/.test(hostile.bookmarks[0].id), true);
+  assertEq(C10, 'hostile-bookmark-still-finds-its-book', hostile.bookmarks[0].bookId === hostile.books[0].id, true);
+  assertEq(C10, 'hostile-note-is-capped', hostile.bookmarks[0].note.length, 400);
+  assertEq(
+    C10,
+    'hostile-preferences-are-dropped',
+    [hostile.preferences.theme, hostile.preferences.font, hostile.preferences.fontSize, hostile.preferences.orpColor].join('|'),
+    '|||'
+  );
+  assertEq(C10, 'hostile-wpm-is-clamped', hostile.preferences.wpm, 1000);
+  assertEq(C10, 'valid-goal-is-kept', hostile.preferences.dailyWordGoal, 2500);
+
+  const goodPrefs = parseLibraryBackup(JSON.stringify({
+    books: [],
+    preferences: { theme: 'sepia', font: 'lexend', fontSize: '56px', orpColor: '#10b981' }
+  }));
+  assertEq(C10, 'valid-preferences-are-kept', [goodPrefs.preferences.theme, goodPrefs.preferences.font, goodPrefs.preferences.fontSize, goodPrefs.preferences.orpColor].join('|'), 'sepia|lexend|56px|#10b981');
+  const monoPref = parseLibraryBackup(JSON.stringify({ books: [], preferences: { orpColor: 'monochrome' } }));
+  assertEq(C10, 'monochrome-preference-is-kept', monoPref.preferences.orpColor, 'monochrome');
+
+  // v1.2: a speed only the Pacer raised is not exported as the reader's speed
+  assertEq(C10, 'backup-exports-chosen-speed-not-pacer-speed', serializeLibraryBackup([], [], { wpm: 600, pacerBaseWpm: 450 }).preferences.wpm, 450);
+  assertEq(C10, 'backup-exports-speed-without-pacer', serializeLibraryBackup([], [], { wpm: 600, pacerBaseWpm: null }).preferences.wpm, 600);
+
+  // v1.2: gentle backup reminder
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const T0 = 1700000000000;
+  const remind = (extra) => shouldRemindBackup({ now: T0, userBookCount: 2, ...extra });
+  assertEq(C10, 'remind-not-without-own-books', remind({ userBookCount: 0, lastBackupAt: T0 - 40 * DAY_MS }), false);
+  assertEq(C10, 'remind-not-after-recent-backup', remind({ lastBackupAt: T0 - 5 * DAY_MS }), false);
+  assertEq(C10, 'remind-after-old-backup', remind({ lastBackupAt: T0 - 31 * DAY_MS }), true);
+  assertEq(C10, 'remind-not-for-new-install', remind({ installedAt: T0 - 3 * DAY_MS }), false);
+  assertEq(C10, 'remind-never-backed-up-old-install', remind({ installedAt: T0 - 45 * DAY_MS }), true);
+  assertEq(C10, 'remind-not-twice-in-a-week', remind({ lastBackupAt: T0 - 60 * DAY_MS, lastReminderAt: T0 - 2 * DAY_MS }), false);
+  assertEq(C10, 'remind-again-after-a-week', remind({ lastBackupAt: T0 - 60 * DAY_MS, lastReminderAt: T0 - 8 * DAY_MS }), true);
+  assertEq(C10, 'remind-without-any-baseline', remind({}), false);
 
   return results;
 }

@@ -5,7 +5,7 @@
 
 import { createVirtualFullTextRenderer, FULLTEXT_CHUNK_SIZE } from '../src/ui/fulltext-virtual.js';
 
-const CATEGORY = '10. Full Text Window';
+const CATEGORY = '11. Full Text Window';
 
 export async function runFullTextTests() {
   const failures = [];

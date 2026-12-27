@@ -24,6 +24,10 @@
   - **Pacer Modu & Cümle Başına Dön:** İsteğe bağlı hız antrenmanı (kesintisiz her 1 dakikada `+15 WPM`, maks. `1000 WPM`) ve tek dokunuşla (`R` kısayolu veya buton) cümle başına dönüş.
   - **Kitaplık Arama, Durum Filtresi & Günlük Hedef:** Türkçe uyumlu başlık araması, `Tümü / Okunuyor / Tamamlananlar` filtreleri ve ayarlanabilir günlük kelime hedefi çubuğu (`500 / 1.000 / 2.000 / 5.000`).
   - **Alıntı Notları & PNG Paylaşım Kartı:** Kaydedilen cümlelere kişisel not ekleme ve aktif temayla istemci tarafında `<canvas>` üzerinden PNG alıntı kartı indirme.
+- **v1.2 İyileştirmeleri (Güvenilirlik, Çevrimdışı & Erişilebilirlik):**
+  - **Tam Çevrimdışı Yerel Bağımlılıklar:** `tailwind.css` yerel olarak derlendi, `PDF.js` (worker dahil) ve `JSZip` dosyaları `vendor/` altına alındı; internet yokken bile PDF/EPUB/DOCX ayrıştırma çalışır.
+  - **Screen Wake Lock & Depolama Kalıcılığı:** Okuma akarken telefon ekranının kararmasını önler (`navigator.wakeLock`), `navigator.storage.persist()` ister ve 30+ gün yedek alınmadığında nazik hatırlatma gösterir.
+  - **Güvenlik, ID ve Pacer Düzeltmeleri:** Yedek dosyası içe aktarımında ID ve tercih doğrulaması/temizliği, çakışmasız `crypto.randomUUID()` kimlikleri, oturum sonunda eski hıza dönen Pacer modu, erişilebilir yakınlaştırma ve Service Worker güncelleme bildirimi.
 
 ---
 
@@ -33,12 +37,15 @@
 Reader/
 ├── index.html                  # Ana modüler uygulama arayüzü
 ├── styles.css                  # Tema değişkenleri, ORP düzeni ve özel stiller
+├── tailwind.css                # Yerel derlenmiş Tailwind CSS
 ├── manifest.json               # PWA uygulama bildirimi
-├── sw.js                       # Çevrimdışı Service Worker önbellekleme katmanı
+├── sw.js                       # Çevrimdışı Service Worker önbellekleme katmanı (v1.2.0)
 ├── icon.svg                    # Vektörel uygulama ikonu
 ├── icons/                      # PWA PNG ikonları (192x192, 512x512)
+├── vendor/                     # Yerel PDF.js, PDF worker ve JSZip kopyaları
 ├── Reader_1.0.html             # Korunan v1.0 tek dosya sürümü
-├── Reader_1.1.html             # Güncel v1.1 tek dosya sürümü
+├── Reader_1.1.html             # Korunan v1.1 tek dosya sürümü
+├── Reader_1.2.html             # Güncel v1.2 tek dosya sürümü
 ├── src/
 │   ├── app.js                  # Uygulama akışı, olay yönetimi ve okuma döngüsü
 │   ├── core/
@@ -53,10 +60,11 @@ Reader/
 │       └── quote-card.js       # İstemci tarafı PNG alıntı kartı oluşturucu
 ├── tests/
 │   ├── test-runner.html        # Tarayıcı tabanlı otomatik test arayüzü
-│   ├── suite.js                # 2.156 doğrulama testi (10 kategori)
-│   ├── storage-suite.js        # 46 kitaplık kayıt ve tercih testi
+│   ├── suite.js                # 2.183 doğrulama testi (10 kategori)
+│   ├── storage-suite.js        # 52 kitaplık kayıt ve tercih testi
 │   └── fulltext-suite.js       # 2 sanal tam-metin pencere testi
 └── scripts/
+    ├── build-tailwind.ps1      # Node.js olmadan yerel tailwind.css derleyen betik
     └── build-singlefile.ps1    # Modüler kodu tek HTML dosyasına derleyen PowerShell betiği
 ```
 
@@ -65,7 +73,7 @@ Reader/
 ## Nasıl Çalıştırılır?
 
 ### 1. En Kolay Yol (Tek Dosya)
-Doğrudan [Reader_1.1.html](Reader_1.1.html) dosyasını tarayıcıda açarak hiçbir kurulum yapmadan kullanabilirsiniz (eski v1.0 sürümü [Reader_1.0.html](Reader_1.0.html) olarak korunur).
+Doğrudan [Reader_1.2.html](Reader_1.2.html) dosyasını tarayıcıda açarak hiçbir kurulum yapmadan kullanabilirsiniz (eski sürümler [Reader_1.0.html](Reader_1.0.html) ve [Reader_1.1.html](Reader_1.1.html) olarak korunur).
 
 ### 2. Geliştirme & Test Ortamı
 ES modülleri (`src/*.js`) nedeniyle geliştirme sürümünü yerel bir HTTP sunucusu üzerinden açmanız gerekir:
@@ -77,7 +85,7 @@ python -m http.server 8080
 
 Ardından tarayıcıdan:
 - Uygulama için: `http://localhost:8080/index.html`
-- Otomatik test paketi (2.204 test) için: `http://localhost:8080/tests/test-runner.html`
+- Otomatik test paketi (2.237 test) için: `http://localhost:8080/tests/test-runner.html`
 
 Modüler dosyalarda (`src/`, `index.html`, `styles.css`) değişiklik yaptıktan sonra tek dosya sürümünü güncellemek için:
 

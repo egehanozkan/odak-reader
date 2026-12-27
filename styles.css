@@ -74,7 +74,18 @@ body {
   font-family: var(--font-family);
   -webkit-tap-highlight-color: transparent;
   user-select: none;
+  /* Cift dokunusla yakinlasmayi engeller; iki parmakla yakinlastirma (erisilebilirlik) calismaya devam eder */
+  touch-action: manipulation;
   transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* iOS Safari, 16 px'ten kucuk yazili alanlara odaklaninca sayfayi kendiliginden buyutur */
+@supports (-webkit-touch-callout: none) {
+  input[type="text"],
+  input[type="search"],
+  textarea {
+    font-size: 16px;
+  }
 }
 
 .font-sans-mode { font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif !important; }

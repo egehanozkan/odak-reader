@@ -2,8 +2,9 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Odak">
   <meta name="theme-color" content="#121214">
@@ -12,14 +13,13 @@
   <link rel="apple-touch-icon" sizes="192x192" href="./icons/icon-192.png">
   <title>Odak — Minimalist RSVP Hızlı Okuyucu</title>
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <!-- PDF.js (yerel kopya: vendor/ klasörü, çevrimdışı çalışır) -->
+  <script src="./vendor/pdf.min.js"></script>
+  <!-- JSZip (EPUB ve Word .docx çıkarımı için yerel kopya) -->
+  <script src="./vendor/jszip.min.js"></script>
 
-  <!-- PDF.js CDN for client-side PDF text extraction -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <!-- JSZip CDN for 100% client-side EPUB & Word (.docx) extraction -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-
+  <!-- Tailwind CSS (scripts/build-tailwind.ps1 ile derlenen yerel dosya) -->
+  <link rel="stylesheet" href="./tailwind.css">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body class="theme-slate min-h-screen flex flex-col items-center justify-start overflow-x-hidden antialiased">
@@ -531,6 +531,7 @@
             </button>
           </div>
           <input type="file" id="input-backup-file" accept=".json,application/json" class="hidden">
+          <div id="backup-last-label" class="text-[10px] text-[var(--text-muted)]">Henüz yedek alınmadı</div>
         </div>
 
         <!-- Reset Button -->

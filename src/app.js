@@ -48,6 +48,8 @@ import {
   serializeLibraryBackup,
   parseLibraryBackup,
   mergeLibraryBackup,
+  createUniqueId,
+  shouldRemindBackup,
   createBookStore
 } from './storage/book-store.js';
 
@@ -118,6 +120,7 @@ const AppState = {
   pausedContext: true,
   eyeBreak: true,
   pacerMode: false,
+  pacerBaseWpm: null,
   pacerLastStepIndex: 0,
   dailyWordGoal: 1000,
   librarySearchQuery: '',
@@ -210,6 +213,7 @@ const elements = {
   btnExportBackup: document.getElementById('btn-export-backup'),
   btnImportBackup: document.getElementById('btn-import-backup'),
   inputBackupFile: document.getElementById('input-backup-file'),
+  backupLastLabel: document.getElementById('backup-last-label'),
   btnClearData: document.getElementById('btn-clear-data'),
   resetConfirmBox: document.getElementById('reset-confirm-box'),
   btnConfirmDeleteYes: document.getElementById('btn-confirm-delete-yes'),
@@ -488,6 +492,8 @@ function setWpm(newWpm, fromPacer = false) {
   AppState.wpm = Math.max(100, Math.min(1000, newWpm));
   if (!fromPacer) {
     AppState.pacerLastStepIndex = Math.floor(activeReadingTimer.getElapsedMs() / 60000);
+    // The reader chose this speed themselves, so it is the new base for the Pacer
+    AppState.pacerBaseWpm = null;
   }
   elements.settingsWpmSlider.value = AppState.wpm;
   elements.settingsWpmLabel.textContent = `${AppState.wpm} WPM`;
@@ -631,10 +637,10 @@ function renderLibrary() {
           ${isOutdatedParser ? '<div class="mt-1 text-[10px] text-[var(--text-muted)] opacity-80">Eski sürümle işlendi · daha temiz sonuç için yeniden yükleyin</div>' : ''}
         </div>
         <div class="flex items-center gap-0.5 shrink-0">
-          <button type="button" class="btn-rename-book p-1.5 text-neutral-500 hover:text-[var(--text-main)] transition" title="İsmi Düzenle" data-id="${book.id}">
+          <button type="button" class="btn-rename-book p-1.5 text-neutral-500 hover:text-[var(--text-main)] transition" title="İsmi Düzenle" data-id="${escapeHtml(book.id)}">
             <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
           </button>
-          <button type="button" class="btn-delete-book p-1.5 text-neutral-600 hover:text-red-400 transition" title="Sil" data-id="${book.id}">
+          <button type="button" class="btn-delete-book p-1.5 text-neutral-600 hover:text-red-400 transition" title="Sil" data-id="${escapeHtml(book.id)}">
             <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
           </button>
         </div>
@@ -928,7 +934,7 @@ function saveCurrentSentenceAsBookmark() {
   const { current } = getPrevCurrentNextChapter(AppState.currentIndex, book, AppState.activeHeadingObj);
 
   const newBm = {
-    id: 'bm-' + Date.now(),
+    id: createUniqueId('bm'),
     bookId: book.id,
     bookTitle: book.title || 'Metin',
     chapterTitle: current ? cleanTocTitleText(current.title) : '',
@@ -1227,6 +1233,8 @@ function closeReader() {
   stopCountdown();
   activeReadingTimer.pause();
   AppState.isPlaying = false;
+  releaseScreenWakeLock();
+  restorePacerBaseWpm();
   if (AppState.activeBook) {
     AppState.activeBook.progressIndex = AppState.currentIndex;
     void bookStore.persistBooksNow(AppState.books);
@@ -1336,6 +1344,7 @@ function beginPlaybackLoop() {
   activeReadingTimer.start();
   AppState.playBurstWordCount = 0;
   AppState.isPlaying = true;
+  void acquireScreenWakeLock();
   updatePlayButtonUI();
   scheduleNextWord();
 }
@@ -1343,6 +1352,7 @@ function beginPlaybackLoop() {
 function pauseReading(customPillMessage = null) {
   AppState.isPlaying = false;
   activeReadingTimer.pause();
+  releaseScreenWakeLock();
   stopTimer();
   stopCountdown();
   updatePlayButtonUI(customPillMessage);
@@ -1395,6 +1405,8 @@ function scheduleNextWord() {
       });
       AppState.pacerLastStepIndex = pacerRes.nextStepIndex;
       if (pacerRes.shouldBump) {
+        // Remember the chosen speed: the Pacer's climb must not become the saved speed
+        if (AppState.pacerBaseWpm === null) AppState.pacerBaseWpm = AppState.wpm;
         setWpm(pacerRes.nextWpm, true);
         showToast(`Pacer: ${pacerRes.nextWpm} WPM`, '⚡', 1800);
       }
@@ -1467,6 +1479,99 @@ function stepWords(delta) {
   updateReaderDisplay();
 }
 
+let screenWakeLockSentinel = null;
+let screenWakeLockPending = false;
+
+// Nothing touches the screen while words flow, so the phone would go dark after about 30 seconds
+async function acquireScreenWakeLock() {
+  if (!('wakeLock' in navigator) || screenWakeLockSentinel || screenWakeLockPending) return;
+  screenWakeLockPending = true;
+  try {
+    const sentinel = await navigator.wakeLock.request('screen');
+    if (AppState.isPlaying) {
+      screenWakeLockSentinel = sentinel;
+      sentinel.addEventListener('release', () => {
+        if (screenWakeLockSentinel === sentinel) screenWakeLockSentinel = null;
+      });
+    } else {
+      void sentinel.release(); // paused while the request was on its way
+    }
+  } catch (e) {
+    // Refused (battery saver, background tab, unsupported): reading still works, the screen just may dim
+  } finally {
+    screenWakeLockPending = false;
+  }
+}
+
+function releaseScreenWakeLock() {
+  const sentinel = screenWakeLockSentinel;
+  screenWakeLockSentinel = null;
+  if (sentinel) {
+    try {
+      void sentinel.release();
+    } catch (e) {}
+  }
+}
+
+// Pacer climbs are temporary: leaving the reader brings back the speed the reader had chosen
+function restorePacerBaseWpm() {
+  if (AppState.pacerBaseWpm) {
+    setWpm(AppState.pacerBaseWpm);
+  }
+  AppState.pacerBaseWpm = null;
+}
+
+// Keeps the browser from clearing the library when the device runs low on space (and on iOS after 7 idle days)
+function requestPersistentStorage() {
+  try {
+    if (navigator.storage && typeof navigator.storage.persist === 'function') {
+      void navigator.storage.persist().catch(() => {});
+    }
+  } catch (e) {}
+}
+
+function updateBackupStatusLabel() {
+  if (!elements.backupLastLabel) return;
+  const { lastBackupAt } = bookStore.getBackupMeta();
+  elements.backupLastLabel.textContent = lastBackupAt
+    ? `Son yedek: ${new Date(lastBackupAt).toLocaleDateString('tr-TR')}`
+    : 'Henüz yedek alınmadı';
+}
+
+function maybeRemindBackup() {
+  const userBookCount = AppState.books.filter(b => !b.isEphemeral && !String(b.id || '').startsWith('sample-')).length;
+  if (shouldRemindBackup({ now: Date.now(), ...bookStore.getBackupMeta(), userBookCount })) {
+    bookStore.markBackupReminded();
+    showToast('Kitaplığını uzun süredir yedeklemedin: Ayarlar → Kitaplık Yedeği', '💾', 7000);
+  }
+}
+
+function applyImportedPreferences(prefs) {
+  if (!prefs) return;
+  if (Number.isFinite(prefs.wpm)) setWpm(prefs.wpm);
+  if (prefs.theme) applyTheme(prefs.theme);
+  if (prefs.font) applyFont(prefs.font);
+  if (prefs.fontSize) applyFontSize(prefs.fontSize);
+  if (prefs.orpColor) applyOrpColor(prefs.orpColor);
+  [
+    ['rampUp', 'settingRampUp'],
+    ['pausedContext', 'settingPausedContext'],
+    ['eyeBreak', 'settingEyeBreak'],
+    ['smartPdfClean', 'settingSmartPdfClean'],
+    ['dynamicLength', 'settingDynamicLength'],
+    ['punctuationPause', 'settingPunctuationPause'],
+    ['pacerMode', 'settingPacerMode']
+  ].forEach(([stateKey, elementKey]) => {
+    if (typeof prefs[stateKey] === 'boolean') {
+      AppState[stateKey] = prefs[stateKey];
+      if (elements[elementKey]) elements[elementKey].checked = prefs[stateKey];
+    }
+  });
+  if (typeof prefs.warmTint === 'boolean') applyWarmTint(prefs.warmTint);
+  if (Number.isFinite(prefs.dailyWordGoal)) setDailyWordGoal(prefs.dailyWordGoal);
+  bookStore.savePreferencesSnapshot(AppState);
+}
+
 function rewindToSentenceStart() {
   if (!AppState.words || AppState.words.length === 0) return;
   const chapters = (AppState.activeBook && AppState.activeBook.chapters) ? AppState.activeBook.chapters : [];
@@ -1494,6 +1599,8 @@ function exportLibraryBackupFile() {
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1500);
+  bookStore.markBackupDone();
+  updateBackupStatusLabel();
   showToast('Kitaplık yedeği indirildi', '💾', 2400);
 }
 
@@ -1515,14 +1622,12 @@ async function handleImportBackupFile(file) {
       bookStore.persistBookmarksNow(AppState.bookmarks)
     ]);
 
-    if (parsed.preferences && Number.isFinite(parsed.preferences.dailyWordGoal)) {
-      setDailyWordGoal(parsed.preferences.dailyWordGoal);
-    }
+    applyImportedPreferences(parsed.preferences);
 
     renderLibrary();
     renderBookmarks();
     showToast(
-      `Yedek yüklendi: +${merged.addedBooks} kitap, +${merged.addedBookmarks} alıntı`,
+      `Yedek yüklendi: +${merged.addedBooks} kitap, +${merged.addedBookmarks} alıntı · tercihler geri yüklendi`,
       '✅',
       3500
     );
@@ -1970,7 +2075,7 @@ function initEventListeners() {
   elements.btnQuickSample.addEventListener('click', () => {
     const sampleCopy = JSON.parse(JSON.stringify(INITIAL_SAMPLE_TEXTS[0]));
     if (AppState.books.some(b => b.id === sampleCopy.id)) {
-      sampleCopy.id = `${sampleCopy.id}-${Date.now()}`;
+      sampleCopy.id = createUniqueId(sampleCopy.id);
     }
     AppState.books.unshift(sampleCopy);
     void bookStore.persistBooksNow(AppState.books);
@@ -2103,7 +2208,7 @@ function initEventListeners() {
     const isEphemeral = elements.inputIsEphemeral.checked;
 
     const newBook = {
-      id: 'book-' + Date.now(),
+      id: createUniqueId('book'),
       title,
       content,
       progressIndex: 0,
@@ -2375,6 +2480,7 @@ function initEventListeners() {
   elements.btnCompletionRestart.addEventListener('click', () => {
     elements.completionModal.classList.add('hidden');
     AppState.currentIndex = 0;
+    restorePacerBaseWpm();
     AppState.sessionWordsCount = 0;
     AppState.pacerLastStepIndex = 0;
     activeReadingTimer.reset();
@@ -2509,10 +2615,26 @@ async function initApp() {
 
   initEventListeners();
   renderLibrary();
+  document.addEventListener('visibilitychange', () => {
+    // The browser drops the screen lock when the page is hidden; take it again when reading continues
+    if (document.visibilityState === 'visible' && AppState.isPlaying) {
+      void acquireScreenWakeLock();
+    }
+  });
+  requestPersistentStorage();
+  updateBackupStatusLabel();
+  maybeRemindBackup();
   if (
     'serviceWorker' in navigator &&
     (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')
   ) {
+    const hadServiceWorkerController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      // The first install also takes control; only a replaced version needs to be announced
+      if (hadServiceWorkerController) {
+        showToast('Yeni sürüm indirildi: uygulamayı yeniden açınca geçerli olur', '🔄', 6000);
+      }
+    });
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
   if (loaded.loadFailed) {

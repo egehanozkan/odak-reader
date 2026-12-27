@@ -1578,7 +1578,7 @@ export async function parsePdfArrayBuffer(arrayBuffer, options = {}, onProgress 
   if (typeof pdfjsLib === 'undefined') {
     throw new Error('PDF motoru henüz hazır değil.');
   }
-  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.js';
 
   let pdf;
   try {

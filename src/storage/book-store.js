@@ -357,6 +357,54 @@ function removeLegacyLists() {
 }
 
 export const BACKUP_FORMAT_VERSION = 1;
+export const BACKUP_REMIND_AFTER_DAYS = 30;
+export const BACKUP_REMIND_REPEAT_DAYS = 7;
+export const ALLOWED_THEMES = ['slate', 'navy', 'sage', 'espresso', 'oled', 'sepia', 'light'];
+export const ALLOWED_FONTS = ['sans', 'lexend', 'serif', 'mono'];
+export const ALLOWED_FONT_SIZES = ['34px', '46px', '56px', '68px'];
+
+const BACKUP_DAY_MS = 24 * 60 * 60 * 1000;
+let uniqueIdCounter = 0;
+
+/**
+ * Collision-free id for books and bookmarks (two items added in the same
+ * millisecond used to get the same Date.now() based id).
+ */
+export function createUniqueId(prefix = 'id') {
+  let random = '';
+  try {
+    if (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') {
+      random = globalThis.crypto.randomUUID();
+    }
+  } catch (e) {}
+  if (!random) {
+    uniqueIdCounter++;
+    random = `${Date.now().toString(36)}-${uniqueIdCounter.toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+  return `${prefix}-${random}`;
+}
+
+/**
+ * Ids from a backup file are untrusted: only a safe character set is kept so they can never
+ * carry markup. The mapping is deterministic, so a bookmark still finds its book.
+ */
+export function sanitizeImportedId(rawId, fallback = '') {
+  const text = typeof rawId === 'string' ? rawId.trim() : '';
+  const cleaned = text.replace(/[^A-Za-z0-9_.:-]/g, '_').slice(0, 80);
+  return cleaned || fallback;
+}
+
+/**
+ * Gentle backup reminder: only for people who added their own texts, at most once a week,
+ * and only when the last backup (or the first start, if never backed up) is 30+ days old.
+ */
+export function shouldRemindBackup({ now = Date.now(), lastBackupAt = 0, installedAt = 0, lastReminderAt = 0, userBookCount = 0 } = {}) {
+  if (!(userBookCount > 0)) return false;
+  if (lastReminderAt && now - lastReminderAt < BACKUP_REMIND_REPEAT_DAYS * BACKUP_DAY_MS) return false;
+  const baseline = lastBackupAt || installedAt;
+  if (!baseline) return false;
+  return now - baseline >= BACKUP_REMIND_AFTER_DAYS * BACKUP_DAY_MS;
+}
 
 export function getBookReadingStatus(book) {
   if (book && book.totalWords > 0 && (book.progressIndex || 0) >= book.totalWords - 1) {
@@ -421,7 +469,7 @@ export function serializeLibraryBackup(books, bookmarks, prefs = {}) {
     books: safeBooks,
     bookmarks: safeBookmarks,
     preferences: {
-      wpm: prefs.wpm,
+      wpm: prefs.pacerBaseWpm || prefs.wpm,
       theme: prefs.theme,
       font: prefs.font,
       fontSize: prefs.fontSize,
@@ -455,14 +503,14 @@ export function parseLibraryBackup(jsonText) {
   parsed.books.forEach((rawBook, idx) => {
     if (!rawBook || typeof rawBook !== 'object') return;
     if (typeof rawBook.content !== 'string' || !rawBook.content.trim()) return;
-    const rawId = typeof rawBook.id === 'string' && rawBook.id.trim()
-      ? rawBook.id.trim()
-      : `imported-${Date.now()}-${idx}`;
+    const rawId = sanitizeImportedId(rawBook.id, createUniqueId('imported'));
     const candidate = {
       ...rawBook,
       id: rawId,
       isEphemeral: false,
-      title: typeof rawBook.title === 'string' ? rawBook.title : 'Adsız metin'
+      title: typeof rawBook.title === 'string' && rawBook.title.trim()
+        ? rawBook.title.trim().slice(0, 200)
+        : 'Adsız metin'
     };
     const cleaned = sanitizeSavedBook(candidate);
     if (cleaned && cleaned.totalWords > 0) {
@@ -476,14 +524,14 @@ export function parseLibraryBackup(jsonText) {
       if (!rawBm || typeof rawBm !== 'object') return;
       if (typeof rawBm.sentence !== 'string' || !rawBm.sentence.trim()) return;
       bookmarks.push({
-        id: typeof rawBm.id === 'string' && rawBm.id.trim() ? rawBm.id.trim() : `bm-imp-${Date.now()}-${idx}`,
-        bookId: typeof rawBm.bookId === 'string' ? rawBm.bookId : '',
-        bookTitle: typeof rawBm.bookTitle === 'string' ? normalizeTurkishChars(rawBm.bookTitle) : 'Metin',
+        id: sanitizeImportedId(rawBm.id, createUniqueId('bm')),
+        bookId: sanitizeImportedId(rawBm.bookId, ''),
+        bookTitle: typeof rawBm.bookTitle === 'string' ? normalizeTurkishChars(rawBm.bookTitle).slice(0, 200) : 'Metin',
         chapterTitle: typeof rawBm.chapterTitle === 'string' ? cleanTocTitleText(rawBm.chapterTitle) : '',
         page: Number.isFinite(rawBm.page) ? Math.max(1, Math.floor(rawBm.page)) : 1,
         wordIndex: Number.isFinite(rawBm.wordIndex) ? Math.max(0, Math.floor(rawBm.wordIndex)) : 0,
-        sentence: rawBm.sentence.trim(),
-        note: typeof rawBm.note === 'string' ? rawBm.note.trim() : ''
+        sentence: rawBm.sentence.trim().slice(0, 3000),
+        note: typeof rawBm.note === 'string' ? rawBm.note.trim().slice(0, 400) : ''
       });
     });
   }
@@ -492,10 +540,12 @@ export function parseLibraryBackup(jsonText) {
   if (parsed.preferences && typeof parsed.preferences === 'object') {
     const p = parsed.preferences;
     if (Number.isFinite(p.wpm)) preferences.wpm = Math.max(100, Math.min(1000, Math.round(p.wpm)));
-    if (typeof p.theme === 'string') preferences.theme = p.theme;
-    if (typeof p.font === 'string') preferences.font = p.font;
-    if (typeof p.fontSize === 'string') preferences.fontSize = p.fontSize;
-    if (typeof p.orpColor === 'string') preferences.orpColor = p.orpColor;
+    if (ALLOWED_THEMES.includes(p.theme)) preferences.theme = p.theme;
+    if (ALLOWED_FONTS.includes(p.font)) preferences.font = p.font;
+    if (ALLOWED_FONT_SIZES.includes(p.fontSize)) preferences.fontSize = p.fontSize;
+    if (typeof p.orpColor === 'string' && (p.orpColor === 'monochrome' || /^#[0-9a-fA-F]{6}$/.test(p.orpColor))) {
+      preferences.orpColor = p.orpColor;
+    }
     if (Number.isFinite(p.dailyWordGoal)) {
       preferences.dailyWordGoal = Math.max(100, Math.min(50000, Math.round(p.dailyWordGoal)));
     }
@@ -776,7 +826,8 @@ export function createBookStore() {
 
   function savePreferencesSnapshot(state) {
     try {
-      localStorage.setItem('odak_wpm', String(state.wpm));
+      // A speed that only the Pacer raised during a session is not the reader's chosen speed
+      localStorage.setItem('odak_wpm', String(state.pacerBaseWpm || state.wpm));
       localStorage.setItem('odak_theme', state.theme);
       localStorage.setItem('odak_font', state.font);
       localStorage.setItem('odak_fontsize', state.fontSize);
@@ -793,7 +844,42 @@ export function createBookStore() {
     } catch (e) {}
   }
 
+  function readNumberKey(key) {
+    try {
+      const value = parseInt(localStorage.getItem(key) || '', 10);
+      return Number.isFinite(value) ? value : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  function writeNumberKey(key, value) {
+    try {
+      localStorage.setItem(key, String(value));
+    } catch (e) {}
+  }
+
+  // installedAt is the first start; it is the baseline for the backup reminder of people who never backed up
+  function getBackupMeta(now = Date.now()) {
+    let installedAt = readNumberKey('odak_installed_at');
+    if (!installedAt) {
+      installedAt = now;
+      writeNumberKey('odak_installed_at', installedAt);
+    }
+    return {
+      installedAt,
+      lastBackupAt: readNumberKey('odak_last_backup'),
+      lastReminderAt: readNumberKey('odak_last_backup_reminder')
+    };
+  }
+
+  const markBackupDone = (now = Date.now()) => writeNumberKey('odak_last_backup', now);
+  const markBackupReminded = (now = Date.now()) => writeNumberKey('odak_last_backup_reminder', now);
+
   return {
+    getBackupMeta,
+    markBackupDone,
+    markBackupReminded,
     persistBooksNow,
     persistBookmarksNow,
     clearBooksAndBookmarks,
