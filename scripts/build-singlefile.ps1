@@ -6,7 +6,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $indexPath = Join-Path $root 'index.html'
 $cssPath   = Join-Path $root 'styles.css'
 $tailwindPath = Join-Path $root 'tailwind.css'
-$outPath   = Join-Path $root 'Reader_1.3.html'
+$outPath   = Join-Path $root 'Reader_1.1.html'
 
 # Tek dosya surumunun tasinabilir kalmasi icin kutuphaneler CDN'den yuklenir (vendor/ kopyalari web surumu icindir)
 $pdfJsCdn = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174'

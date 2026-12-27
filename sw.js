@@ -1,4 +1,4 @@
-const CACHE_NAME = 'odak-cache-v1.3.0';
+const CACHE_NAME = 'odak-cache-v1.1.1';
 
 // Uygulamanin calismasi icin gereken her sey kendi sunucumuzda; ilk acilista cihaza indirilir.
 const APP_SHELL_ASSETS = [

@@ -18,20 +18,12 @@
   - Seçili temaya göre önerilen (`★`) odak harfi renkleri, odak rengini tamamen kapatma seçeneği ve sıcak gece filtresi.
   - 1 dakikalık Hız Kalibrasyonu mini oynatıcısı, `100–1000 WPM` hız ayarı ve masaüstü klavye kısayolları.
 - **Kalıcı Depolama & Gizlilik:** Kitaplar, okuma ilerlemesi ve kaydedilen alıntılar tarayıcının `IndexedDB` (`OdakReaderDB`) veritabanında saklanır. Hassas belgeler için yalnızca RAM'de tutulan **Gizli Belge Modu (`🔒`)** bulunur.
-- **v1.1 Yenilikleri:**
-  - **Çevrimdışı PWA Desteği:** `manifest.json`, PNG/SVG uygulama ikonları ve `sw.js` Service Worker önbelleklemesi sayesinde telefon/bilgisayar ana ekranına kurulup internetsiz çalışır.
-  - **Kitaplık Yedeği (JSON):** Gizli belgeler hariç tüm kitaplar, ilerleme, alıntılar, notlar ve tercihleri tek JSON dosyasıyla dışa/içe aktarma ve çakışma korumalı birleştirme.
-  - **Pacer Modu & Cümle Başına Dön:** İsteğe bağlı hız antrenmanı (kesintisiz her 1 dakikada `+15 WPM`, maks. `1000 WPM`) ve tek dokunuşla (`R` kısayolu veya buton) cümle başına dönüş.
-  - **Kitaplık Arama, Durum Filtresi & Günlük Hedef:** Türkçe uyumlu başlık araması, `Tümü / Okunuyor / Tamamlananlar` filtreleri ve ayarlanabilir günlük kelime hedefi çubuğu (`500 / 1.000 / 2.000 / 5.000`).
-  - **Alıntı Notları & PNG Paylaşım Kartı:** Kaydedilen cümlelere kişisel not ekleme ve aktif temayla istemci tarafında `<canvas>` üzerinden PNG alıntı kartı indirme.
-- **v1.2 İyileştirmeleri (Güvenilirlik, Çevrimdışı & Erişilebilirlik):**
-  - **Tam Çevrimdışı Yerel Bağımlılıklar:** `tailwind.css` yerel olarak derlendi, `PDF.js` (worker dahil) ve `JSZip` dosyaları `vendor/` altına alındı; internet yokken bile PDF/EPUB/DOCX ayrıştırma çalışır.
-  - **Screen Wake Lock & Depolama Kalıcılığı:** Okuma akarken telefon ekranının kararmasını önler (`navigator.wakeLock`), `navigator.storage.persist()` ister ve 30+ gün yedek alınmadığında nazik hatırlatma gösterir.
-  - **Güvenlik, ID ve Pacer Düzeltmeleri:** Yedek dosyası içe aktarımında ID ve tercih doğrulaması/temizliği, çakışmasız `crypto.randomUUID()` kimlikleri, oturum sonunda eski hıza dönen Pacer modu, erişilebilir yakınlaştırma ve Service Worker güncelleme bildirimi.
-- **v1.3 Mimarisi & Ürün Geliştirmeleri:**
-  - **Ekran Modülleri & Web Worker:** Kitaplık (`library-view.js`), Alıntılar (`bookmarks-view.js`) ve Hız Kalibrasyonu (`calibration-modal.js`) `src/ui/` altına ayrıldı; ağır Türkçe PDF metin birleştirme/temizleme adımı `src/workers/pdf-clean-worker.js` ile ana iş parçacığından (main thread) çıkarıldı.
-  - **Çapraz Platform JSON Test Vektörleri:** İlerideki Swift/WatchKit ve Kotlin saat/mobil sürümleri için `tests/core-test-vectors.json` ve otomatik doğrulama paketi (`vectors-suite.js`) eklendi.
-  - **Günlük Okuma Serisi, Panodan Yapıştır & Kenar Dokunma:** İstatistik kartında sade `🔥 N gün` okuma serisi rozeti, Ekle ekranında tek dokunuşla `Panodan Yapıştır` kısayolu ve Ayarlar'da isteğe bağlı (varsayılan kapalı) sol/sağ kenar ±5 kelime dokunma kontrolü.
+- **v1.1 Yenilikleri** *(ayrıntılı sürüm notları için [CHANGELOG.md](CHANGELOG.md))*:
+  - **Tam Çevrimdışı PWA & Yerel Bağımlılıklar:** `manifest.json`, PNG/SVG ikonlar, `sw.js` Service Worker, yerel derlenmiş `tailwind.css` ile `vendor/` altındaki `PDF.js` (worker dahil) ve `JSZip` sayesinde internetsiz ortamda dahi PDF/EPUB/DOCX okuyabilir.
+  - **Kitaplık Yedeği (JSON) & Depolama Koruması:** Tüm kitaplar, ilerleme, alıntılar, notlar ve tercihleri tek JSON dosyasıyla dışa/içe aktarma, çakışma korumalı birleştirme, `navigator.storage.persist()` ve 30+ günlük yedek hatırlatması.
+  - **Pacer Modu, Wake Lock & Cümle Başına Dön:** İsteğe bağlı hız antrenmanı (`+15 WPM/dk`, oturum sonunda taban hıza döner), okurken ekranı açık tutan `Screen Wake Lock`, tek dokunuşla (`↺` / `R`) cümle başına dönüş ve isteğe bağlı kenar dokunma (`±5` kelime).
+  - **Kitaplık Arama, Filtre, Günlük Hedef & Okuma Serisi:** Türkçe uyumlu arama, `Tümü / Okunuyor / Tamamlananlar` filtreleri, günlük kelime hedefi çubuğu (`500–5.000`), sade `🔥 N gün` okuma serisi ve `Ekle` ekranında `Panodan Yapıştır` kısayolu.
+  - **Alıntı Notları, PNG Kartı & Modüler Web Worker Mimarisi:** Alıntılara kişisel not ekleme ve PNG kart indirme; ekran modülleri (`src/ui/`), arka planda PDF temizleyen `pdf-clean-worker.js` ve saat/mobil portları için `tests/core-test-vectors.json`.
 
 ---
 
@@ -43,14 +35,13 @@ Reader/
 ├── styles.css                  # Tema değişkenleri, ORP düzeni ve özel stiller
 ├── tailwind.css                # Yerel derlenmiş Tailwind CSS
 ├── manifest.json               # PWA uygulama bildirimi
-├── sw.js                       # Çevrimdışı Service Worker önbellekleme katmanı (v1.3.0)
+├── sw.js                       # Çevrimdışı Service Worker önbellekleme katmanı (v1.1.1)
+├── CHANGELOG.md                # Sürüm ve güncelleme notları
 ├── icon.svg                    # Vektörel uygulama ikonu
 ├── icons/                      # PWA PNG ikonları (192x192, 512x512)
 ├── vendor/                     # Yerel PDF.js, PDF worker ve JSZip kopyaları
 ├── Reader_1.0.html             # Korunan v1.0 tek dosya sürümü
-├── Reader_1.1.html             # Korunan v1.1 tek dosya sürümü
-├── Reader_1.2.html             # Korunan v1.2 tek dosya sürümü
-├── Reader_1.3.html             # Güncel v1.3 tek dosya sürümü
+├── Reader_1.1.html             # Güncel v1.1 tek dosya sürümü
 ├── src/
 │   ├── app.js                  # Uygulama orkestratörü, olay yönetimi ve okuma döngüsü
 │   ├── core/
@@ -85,7 +76,7 @@ Reader/
 ## Nasıl Çalıştırılır?
 
 ### 1. En Kolay Yol (Tek Dosya)
-Doğrudan [Reader_1.3.html](Reader_1.3.html) dosyasını tarayıcıda açarak hiçbir kurulum yapmadan kullanabilirsiniz (eski sürümler [Reader_1.0.html](Reader_1.0.html), [Reader_1.1.html](Reader_1.1.html) ve [Reader_1.2.html](Reader_1.2.html) olarak korunur).
+Doğrudan [Reader_1.1.html](Reader_1.1.html) dosyasını tarayıcıda açarak hiçbir kurulum yapmadan kullanabilirsiniz (eski v1.0 sürümü [Reader_1.0.html](Reader_1.0.html) olarak korunur).
 
 ### 2. Geliştirme & Test Ortamı
 ES modülleri (`src/*.js`) nedeniyle geliştirme sürümünü yerel bir HTTP sunucusu üzerinden açmanız gerekir:
