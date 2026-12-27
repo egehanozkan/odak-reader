@@ -192,8 +192,24 @@ input[type=range]::-webkit-slider-thumb:hover {
   transition: opacity 0.2s ease-in-out;
 }
 
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-top-view {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 1.5rem);
+}
+
+.safe-top-modal {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 1rem);
+}
+
+.safe-toast-top {
+  top: calc(env(safe-area-inset-top, 0px) + 5.5rem);
+}
+
 .safe-bottom {
-  padding-bottom: env(safe-area-inset-bottom, 16px);
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 16px);
 }
 
 .custom-scroll::-webkit-scrollbar {
