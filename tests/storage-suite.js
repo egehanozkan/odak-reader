@@ -440,6 +440,21 @@ export async function runStorageTests() {
       const nextTab = await openTab();
       check('another-start-reads-the-same-times', nextTab.store.getBackupMeta(9500).lastBackupAt, 7000);
     });
+
+    await test('streak-and-edge-tap', async () => {
+      const tab = await openTab();
+      tab.store.saveStreakMeta(5, '2026-12-27');
+      tab.store.savePreferencesSnapshot({
+        wpm: 450,
+        theme: 'slate',
+        font: 'sans',
+        fontSize: '46px',
+        orpColor: '#f59e0b',
+        edgeTapZones: true
+      });
+      check('streak-persists', tab.store.getStreakMeta(), { count: 5, lastReadDate: '2026-12-27' });
+      check('edge-tap-persists', tab.store.loadPreferences('2026-12-27').edgeTapZones, true);
+    });
   } finally {
     IDBObjectStore.prototype.put = realPut;
     restoreLocalStorage();

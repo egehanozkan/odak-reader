@@ -45,7 +45,7 @@
 </head>
 <body>
   <div class="container">
-    <h1>Odak v1.2 — Otomatik Test Paketi</h1>
+    <h1>Odak v1.3 — Otomatik Test Paketi</h1>
     <div id="summary" class="summary">Testler çalıştırılıyor...</div>
     <div id="categories"></div>
     <div id="failures"></div>
@@ -55,9 +55,10 @@
     import { runAllTests } from './suite.js';
     import { runStorageTests } from './storage-suite.js';
     import { runFullTextTests } from './fulltext-suite.js';
+    import { runVectorTests } from './vectors-suite.js';
 
     const results = runAllTests();
-    for (const runSuite of [runStorageTests, runFullTextTests]) {
+    for (const runSuite of [runStorageTests, runFullTextTests, runVectorTests]) {
       const suiteResults = await runSuite();
       results.total += suiteResults.total;
       results.passed += suiteResults.passed;

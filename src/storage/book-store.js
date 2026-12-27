@@ -398,6 +398,38 @@ export function sanitizeImportedId(rawId, fallback = '') {
  * Gentle backup reminder: only for people who added their own texts, at most once a week,
  * and only when the last backup (or the first start, if never backed up) is 30+ days old.
  */
+export function computeReadingStreak(prevStreak, prevLastReadDate, todayDateStr) {
+  const safePrev = Math.max(0, Math.floor(Number(prevStreak) || 0));
+  const parseYmdUtc = (str) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(str || '').trim());
+    if (!m) return null;
+    return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  };
+  const todayUtc = parseYmdUtc(todayDateStr);
+  if (todayUtc === null) return Math.max(1, safePrev);
+  const prevUtc = parseYmdUtc(prevLastReadDate);
+  if (prevUtc === null) return 1;
+  const diffDays = Math.round((todayUtc - prevUtc) / BACKUP_DAY_MS);
+  if (diffDays === 0) return Math.max(1, safePrev);
+  if (diffDays === 1) return Math.max(1, safePrev) + 1;
+  return 1;
+}
+
+export function getDisplayReadingStreak(streakCount, lastReadDate, todayDateStr) {
+  const safeCount = Math.max(0, Math.floor(Number(streakCount) || 0));
+  if (safeCount === 0) return 0;
+  const parseYmdUtc = (str) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(str || '').trim());
+    if (!m) return null;
+    return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  };
+  const todayUtc = parseYmdUtc(todayDateStr);
+  const lastUtc = parseYmdUtc(lastReadDate);
+  if (todayUtc === null || lastUtc === null) return 0;
+  const diffDays = Math.round((todayUtc - lastUtc) / BACKUP_DAY_MS);
+  return (diffDays === 0 || diffDays === 1) ? safeCount : 0;
+}
+
 export function shouldRemindBackup({ now = Date.now(), lastBackupAt = 0, installedAt = 0, lastReminderAt = 0, userBookCount = 0 } = {}) {
   if (!(userBookCount > 0)) return false;
   if (lastReminderAt && now - lastReminderAt < BACKUP_REMIND_REPEAT_DAYS * BACKUP_DAY_MS) return false;
@@ -476,6 +508,7 @@ export function serializeLibraryBackup(books, bookmarks, prefs = {}) {
       orpColor: prefs.orpColor,
       dailyWordGoal: prefs.dailyWordGoal,
       pacerMode: prefs.pacerMode,
+      edgeTapZones: Boolean(prefs.edgeTapZones),
       rampUp: prefs.rampUp,
       pausedContext: prefs.pausedContext,
       eyeBreak: prefs.eyeBreak,
@@ -550,6 +583,7 @@ export function parseLibraryBackup(jsonText) {
       preferences.dailyWordGoal = Math.max(100, Math.min(50000, Math.round(p.dailyWordGoal)));
     }
     if (typeof p.pacerMode === 'boolean') preferences.pacerMode = p.pacerMode;
+    if (typeof p.edgeTapZones === 'boolean') preferences.edgeTapZones = p.edgeTapZones;
     if (typeof p.rampUp === 'boolean') preferences.rampUp = p.rampUp;
     if (typeof p.pausedContext === 'boolean') preferences.pausedContext = p.pausedContext;
     if (typeof p.eyeBreak === 'boolean') preferences.eyeBreak = p.eyeBreak;
@@ -810,6 +844,9 @@ export function createBookStore() {
       const storedPacerMode = localStorage.getItem('odak_pacer_mode');
       if (storedPacerMode !== null) prefs.pacerMode = storedPacerMode === 'true';
 
+      const storedEdgeTap = localStorage.getItem('odak_edge_tap');
+      if (storedEdgeTap !== null) prefs.edgeTapZones = storedEdgeTap === 'true';
+
       const storedDailyGoal = localStorage.getItem('odak_daily_goal');
       if (storedDailyGoal) {
         const parsedGoal = parseInt(storedDailyGoal, 10);
@@ -840,6 +877,7 @@ export function createBookStore() {
       localStorage.setItem('odak_paused_context', String(state.pausedContext));
       localStorage.setItem('odak_eye_break', String(state.eyeBreak));
       localStorage.setItem('odak_pacer_mode', String(Boolean(state.pacerMode)));
+      localStorage.setItem('odak_edge_tap', String(Boolean(state.edgeTapZones)));
       localStorage.setItem('odak_daily_goal', String(Math.max(100, Math.round(Number(state.dailyWordGoal) || 1000))));
     } catch (e) {}
   }
@@ -876,10 +914,30 @@ export function createBookStore() {
   const markBackupDone = (now = Date.now()) => writeNumberKey('odak_last_backup', now);
   const markBackupReminded = (now = Date.now()) => writeNumberKey('odak_last_backup_reminder', now);
 
+  function getStreakMeta() {
+    try {
+      return {
+        count: readNumberKey('odak_streak_count'),
+        lastReadDate: localStorage.getItem('odak_streak_last_date') || ''
+      };
+    } catch (e) {
+      return { count: 0, lastReadDate: '' };
+    }
+  }
+
+  function saveStreakMeta(count, lastReadDate) {
+    try {
+      localStorage.setItem('odak_streak_count', String(Math.max(0, Math.floor(Number(count) || 0))));
+      localStorage.setItem('odak_streak_last_date', String(lastReadDate || ''));
+    } catch (e) {}
+  }
+
   return {
     getBackupMeta,
     markBackupDone,
     markBackupReminded,
+    getStreakMeta,
+    saveStreakMeta,
     persistBooksNow,
     persistBookmarksNow,
     clearBooksAndBookmarks,

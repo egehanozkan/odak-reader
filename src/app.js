@@ -43,8 +43,9 @@ import {
   INITIAL_SAMPLE_TEXTS,
   findLastReadBook,
   pickUntitledName,
-  filterLibraryBooks,
   computeDailyGoalProgress,
+  computeReadingStreak,
+  getDisplayReadingStreak,
   serializeLibraryBackup,
   parseLibraryBackup,
   mergeLibraryBackup,
@@ -54,7 +55,9 @@ import {
 } from './storage/book-store.js';
 
 import { createVirtualFullTextRenderer } from './ui/fulltext-virtual.js';
-import { exportBookmarkCardPng } from './ui/quote-card.js';
+import { createLibraryView } from './ui/library-view.js';
+import { createBookmarksView } from './ui/bookmarks-view.js';
+import { createCalibrationModal } from './ui/calibration-modal.js';
 
 const THEME_META_COLORS = {
   slate: '#121214',
@@ -77,11 +80,6 @@ const THEME_RECOMMENDED_ORP = {
 };
 
 const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024;
-const CALIBRATION_SAMPLE_WORDS = (
-  'Hızlı okuma, göz kaslarının satırlar üzerinde gereksiz sıçramalar yapmasını azaltarak kelimeleri doğrudan odak noktasında yakalama tekniğidir. ' +
-  'Beynimiz aslında tek tek harflerden ziyade kelime kalıplarını bütüncül olarak çok daha yüksek bir hızda işleyebilir. ' +
-  'Buradaki temel hedef yalnızca hızlanmak değil, ritmik duraklamalar eşliğinde anlamayı ve odaklanmayı aynı anda güçlendirmektir.'
-).split(/\s+/);
 
 function getLocalDateStr(date = new Date()) {
   const y = date.getFullYear();
@@ -122,7 +120,10 @@ const AppState = {
   pacerMode: false,
   pacerBaseWpm: null,
   pacerLastStepIndex: 0,
+  edgeTapZones: false,
   dailyWordGoal: 1000,
+  streakCount: 0,
+  streakLastReadDate: '',
   librarySearchQuery: '',
   libraryFilterStatus: 'all',
   playBurstWordCount: 0,
@@ -169,6 +170,7 @@ const elements = {
   statsDailyWords: document.getElementById('stats-daily-words'),
   statsTimeSaved: document.getElementById('stats-time-saved'),
   statsSpeedBadge: document.getElementById('stats-speed-badge'),
+  statsStreakBadge: document.getElementById('stats-streak-badge'),
   statsGoalLabel: document.getElementById('stats-goal-label'),
   statsGoalFill: document.getElementById('stats-goal-fill'),
   quickResumeCard: document.getElementById('quick-resume-card'),
@@ -192,6 +194,7 @@ const elements = {
   inputDocxFile: document.getElementById('input-docx-file'),
   inputTxtFile: document.getElementById('input-txt-file'),
   inputIsEphemeral: document.getElementById('input-is-ephemeral'),
+  btnPasteClipboard: document.getElementById('btn-paste-clipboard'),
   wordCountPreview: document.getElementById('word-count-preview'),
   btnAddSave: document.getElementById('btn-save-and-read'),
   addLoading: document.getElementById('add-loading'),
@@ -206,6 +209,7 @@ const elements = {
   settingWarmTint: document.getElementById('setting-warm-tint'),
   settingRampUp: document.getElementById('setting-ramp-up'),
   settingPacerMode: document.getElementById('setting-pacer-mode'),
+  settingEdgeTap: document.getElementById('setting-edge-tap'),
   settingPausedContext: document.getElementById('setting-paused-context'),
   settingEyeBreak: document.getElementById('setting-eye-break'),
   pausedContextSentence: document.getElementById('paused-context-sentence'),
@@ -333,6 +337,11 @@ function recordWordRead() {
   }
   AppState.todayWordsRead++;
   AppState.sessionWordsCount++;
+  if (AppState.streakLastReadDate !== localToday) {
+    AppState.streakCount = computeReadingStreak(AppState.streakCount, AppState.streakLastReadDate, localToday);
+    AppState.streakLastReadDate = localToday;
+    bookStore.saveStreakMeta(AppState.streakCount, AppState.streakLastReadDate);
+  }
   bookStore.scheduleStatsSave(AppState.todayDateStr, AppState.todayWordsRead);
   updateStatsBanner();
 }
@@ -340,6 +349,16 @@ function recordWordRead() {
 function updateStatsBanner() {
   elements.statsDailyWords.textContent = AppState.todayWordsRead.toLocaleString('tr-TR');
   elements.statsSpeedBadge.textContent = AppState.wpm;
+
+  if (elements.statsStreakBadge) {
+    const activeStreak = getDisplayReadingStreak(AppState.streakCount, AppState.streakLastReadDate, getLocalDateStr());
+    if (activeStreak > 0) {
+      elements.statsStreakBadge.textContent = `🔥 ${activeStreak} gün`;
+      elements.statsStreakBadge.classList.remove('hidden');
+    } else {
+      elements.statsStreakBadge.classList.add('hidden');
+    }
+  }
 
   const goalStats = computeDailyGoalProgress(AppState.todayWordsRead, AppState.dailyWordGoal);
   if (elements.statsGoalLabel) {
@@ -540,316 +559,35 @@ function switchTab(tabId) {
   }
 }
 
-function renderLibrary() {
-  elements.libraryList.innerHTML = '';
-  const count = AppState.books.length;
-  updateStatsBanner();
+const bookmarksView = createBookmarksView({
+  elements,
+  state: AppState,
+  bookStore,
+  onOpenReader: (...args) => openReader(...args),
+  onShowToast: showToast
+});
 
-  if (count === 0) {
-    elements.libraryEmpty.classList.remove('hidden');
-    elements.libraryList.classList.add('hidden');
-    elements.quickResumeCard.classList.add('hidden');
-    if (elements.libraryFilterBar) elements.libraryFilterBar.classList.add('hidden');
-    if (elements.libraryNoMatch) elements.libraryNoMatch.classList.add('hidden');
-    return;
-  }
+const libraryView = createLibraryView({
+  elements,
+  state: AppState,
+  bookStore,
+  parserVersion: PARSER_VERSION,
+  onOpenReader: (...args) => openReader(...args),
+  onRenderBookmarks: () => bookmarksView.renderBookmarks(),
+  onShowToast: showToast,
+  onUpdateStatsBanner: updateStatsBanner,
+  isDuplicateBookTitle
+});
 
-  elements.libraryEmpty.classList.add('hidden');
-  if (elements.libraryFilterBar) elements.libraryFilterBar.classList.remove('hidden');
+const calibrationModal = createCalibrationModal({
+  elements,
+  state: AppState,
+  onApplyWpm: (val) => setWpm(val),
+  onShowToast: showToast
+});
 
-  document.querySelectorAll('.library-filter-btn').forEach(btn => {
-    const isActive = btn.dataset.filter === AppState.libraryFilterStatus;
-    if (isActive) {
-      btn.classList.add('bg-[var(--text-main)]', 'text-[var(--bg-color)]', 'border-[var(--text-main)]');
-      btn.classList.remove('bg-[var(--card-bg)]', 'text-[var(--text-muted)]', 'border-[var(--card-border)]');
-    } else {
-      btn.classList.remove('bg-[var(--text-main)]', 'text-[var(--bg-color)]', 'border-[var(--text-main)]');
-      btn.classList.add('bg-[var(--card-bg)]', 'text-[var(--text-muted)]', 'border-[var(--card-border)]');
-    }
-  });
-  if (elements.btnClearLibrarySearch) {
-    elements.btnClearLibrarySearch.classList.toggle('hidden', !AppState.librarySearchQuery);
-  }
-
-  const lastActiveBook = findLastReadBook(AppState.books);
-  if (lastActiveBook && lastActiveBook.totalWords > 0) {
-    const hasProgress = (lastActiveBook.progressIndex || 0) > 0;
-    const percent = Math.min(100, Math.round(((lastActiveBook.progressIndex || 0) / lastActiveBook.totalWords) * 100));
-    elements.quickResumeTitle.textContent = (lastActiveBook.isEphemeral ? '🔒 ' : '') + (lastActiveBook.title || 'Adsız metin');
-    elements.quickResumePercent.textContent = hasProgress ? `%${percent}` : 'Yeni';
-    if (elements.quickResumeLabel) {
-      elements.quickResumeLabel.textContent = hasProgress ? 'Kaldığın Yerden Devam Et' : 'Okumaya Başla';
-    }
-    if (elements.quickResumeBtnText) {
-      elements.quickResumeBtnText.textContent = hasProgress ? 'Cümle Başından Devam Et (3 sn)' : 'Okumaya Başla';
-    }
-    elements.quickResumeCard.classList.remove('hidden');
-  } else {
-    elements.quickResumeCard.classList.add('hidden');
-  }
-
-  const filteredBooks = filterLibraryBooks(AppState.books, {
-    query: AppState.librarySearchQuery,
-    status: AppState.libraryFilterStatus
-  });
-
-  if (filteredBooks.length === 0) {
-    elements.libraryList.classList.add('hidden');
-    if (elements.libraryNoMatch) elements.libraryNoMatch.classList.remove('hidden');
-    return;
-  }
-
-  if (elements.libraryNoMatch) elements.libraryNoMatch.classList.add('hidden');
-  elements.libraryList.classList.remove('hidden');
-
-  filteredBooks.forEach(book => {
-    const percent = book.totalWords > 0
-      ? Math.min(100, Math.round((book.progressIndex / book.totalWords) * 100))
-      : 0;
-    const chapterCount = book.chapters ? book.chapters.length : 0;
-    const isOutdatedParser =
-      !String(book.id || '').startsWith('sample-') &&
-      Array.isArray(book.pageBreakIndices) &&
-      book.pageBreakIndices.length > 0 &&
-      (book.parserVersion || 1) < PARSER_VERSION;
-
-    const card = document.createElement('div');
-    card.className = 'p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] hover:border-neutral-700 transition cursor-pointer';
-
-    card.innerHTML = `
-      <div class="flex items-start justify-between">
-        <div class="flex-1 min-w-0 pr-2">
-          <div class="card-title-row flex items-center gap-1.5">
-            ${book.isEphemeral ? '<span class="text-[10px] text-amber-400" title="Gizli / Yalnızca Bellekte">🔒</span>' : ''}
-            <h3 class="text-sm font-semibold text-[var(--text-main)] truncate">${escapeHtml(book.title || 'Adsız metin')}</h3>
-          </div>
-          <div class="card-rename-row hidden mt-1 flex items-center gap-1.5">
-            <input type="text" class="rename-book-input flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-[var(--bg-color)] border border-[var(--card-border)] focus:border-[var(--orp-color)] text-xs text-[var(--text-main)] focus:outline-none" />
-            <button type="button" class="btn-rename-save px-2.5 py-1 rounded-lg bg-[var(--orp-color)] text-black text-[10px] font-semibold shrink-0">Kaydet</button>
-            <button type="button" class="btn-rename-cancel px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)] shrink-0">İptal</button>
-          </div>
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[11px] text-[var(--text-muted)]">
-            <span>${book.totalWords.toLocaleString('tr-TR')} kelime</span>
-            <span>•</span>
-            <span>%${percent} okundu</span>
-            ${chapterCount > 0 ? `<span>•</span><span class="text-[var(--orp-color)] font-medium">${chapterCount} başlık</span>` : ''}
-          </div>
-          ${isOutdatedParser ? '<div class="mt-1 text-[10px] text-[var(--text-muted)] opacity-80">Eski sürümle işlendi · daha temiz sonuç için yeniden yükleyin</div>' : ''}
-        </div>
-        <div class="flex items-center gap-0.5 shrink-0">
-          <button type="button" class="btn-rename-book p-1.5 text-neutral-500 hover:text-[var(--text-main)] transition" title="İsmi Düzenle" data-id="${escapeHtml(book.id)}">
-            <svg class="w-3.5 h-3.5 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
-          </button>
-          <button type="button" class="btn-delete-book p-1.5 text-neutral-600 hover:text-red-400 transition" title="Sil" data-id="${escapeHtml(book.id)}">
-            <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-          </button>
-        </div>
-      </div>
-      <div class="w-full h-1 bg-neutral-900 rounded-full mt-3 overflow-hidden">
-        <div class="h-full bg-[var(--text-main)] rounded-full opacity-60" style="width: ${percent}%;"></div>
-      </div>
-    `;
-
-    const titleRow = card.querySelector('.card-title-row');
-    const renameRow = card.querySelector('.card-rename-row');
-    const renameInput = card.querySelector('.rename-book-input');
-    const btnRenameSave = card.querySelector('.btn-rename-save');
-    const btnRenameCancel = card.querySelector('.btn-rename-cancel');
-
-    const closeRenameUI = () => {
-      renameRow.classList.add('hidden');
-      titleRow.classList.remove('hidden');
-    };
-
-    const commitRename = () => {
-      const nextTitle = (renameInput.value || '').trim();
-      if (!nextTitle) {
-        showToast('Metin adı boş bırakılamaz.', '⚠️', 2200);
-        renameInput.focus();
-        return;
-      }
-      if (isDuplicateBookTitle(nextTitle, book.id)) {
-        showToast('Bu isimde başka bir metin zaten mevcut.', '⚠️', 2500);
-        renameInput.focus();
-        return;
-      }
-      if (nextTitle !== book.title) {
-        book.title = nextTitle;
-        let bmUpdated = false;
-        AppState.bookmarks.forEach(bm => {
-          if (bm.bookId === book.id) {
-            bm.bookTitle = nextTitle;
-            bmUpdated = true;
-          }
-        });
-        void bookStore.persistBooksNow(AppState.books);
-        if (bmUpdated) {
-          void bookStore.persistBookmarksNow(AppState.bookmarks);
-          renderBookmarks();
-        }
-        showToast('Metin adı güncellendi', '✏️', 2000);
-      }
-      renderLibrary();
-    };
-
-    card.addEventListener('click', (e) => {
-      if (e.target.closest('.btn-delete-book, .btn-rename-book, .card-rename-row')) return;
-      openReader(book, null, false, false);
-    });
-
-    card.querySelector('.btn-rename-book').addEventListener('click', (e) => {
-      e.stopPropagation();
-      titleRow.classList.add('hidden');
-      renameRow.classList.remove('hidden');
-      renameInput.value = book.title || '';
-      renameInput.focus();
-      renameInput.select();
-    });
-
-    btnRenameSave.addEventListener('click', (e) => {
-      e.stopPropagation();
-      commitRename();
-    });
-
-    btnRenameCancel.addEventListener('click', (e) => {
-      e.stopPropagation();
-      closeRenameUI();
-    });
-
-    renameInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        commitRename();
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        closeRenameUI();
-      }
-    });
-
-    card.querySelector('.btn-delete-book').addEventListener('click', (e) => {
-      e.stopPropagation();
-      deleteBook(book.id);
-    });
-
-    elements.libraryList.appendChild(card);
-  });
-}
-
-function deleteBook(id) {
-  AppState.books = AppState.books.filter(b => b.id !== id);
-  void bookStore.persistBooksNow(AppState.books);
-  renderLibrary();
-  showToast('Metin silindi', '🗑️', 2000);
-}
-
-function renderBookmarks() {
-  elements.bookmarksList.innerHTML = '';
-  if (!AppState.bookmarks || AppState.bookmarks.length === 0) {
-    elements.bookmarksEmpty.classList.remove('hidden');
-    elements.bookmarksList.classList.add('hidden');
-    return;
-  }
-
-  elements.bookmarksEmpty.classList.add('hidden');
-  elements.bookmarksList.classList.remove('hidden');
-
-  AppState.bookmarks.forEach(bm => {
-    const noteText = typeof bm.note === 'string' ? bm.note.trim() : '';
-    const card = document.createElement('div');
-    card.className = 'p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-2.5';
-    card.innerHTML = `
-      <div class="flex items-center justify-between gap-2 text-[10px] font-mono text-[var(--text-muted)]">
-        <span class="flex-1 min-w-0 truncate font-sans font-semibold text-[var(--orp-color)]">${escapeHtml(bm.bookTitle)} ${bm.chapterTitle ? '· ' + escapeHtml(bm.chapterTitle) : ''}</span>
-        <span class="shrink-0">Sayfa ${bm.page}</span>
-      </div>
-      <p class="text-xs text-[var(--text-main)] font-serif-mode italic leading-relaxed">
-        “${escapeHtml(bm.sentence)}”
-      </p>
-      ${noteText ? `<div class="bm-note-display pl-2.5 py-1 border-l-2 border-[var(--orp-color)] text-[11px] text-[var(--text-muted)] leading-snug whitespace-pre-wrap">${escapeHtml(noteText)}</div>` : ''}
-      <div class="bm-note-editor hidden space-y-1.5 pt-1">
-        <textarea rows="2" maxlength="400" class="bm-note-input w-full px-2.5 py-1.5 rounded-xl bg-[var(--bg-color)] border border-[var(--card-border)] focus:border-[var(--orp-color)] text-[11px] text-[var(--text-main)] focus:outline-none resize-none placeholder:text-neutral-500" placeholder="Bu alıntıyla ilgili kısa notunuz..."></textarea>
-        <div class="flex justify-end gap-1.5">
-          <button type="button" class="btn-bm-note-cancel px-2.5 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)]">İptal</button>
-          <button type="button" class="btn-bm-note-save px-2.5 py-1 rounded-lg bg-[var(--orp-color)] text-black text-[10px] font-semibold">Kaydet</button>
-        </div>
-      </div>
-      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <button type="button" class="btn-bm-jump px-3 py-1 rounded-lg bg-[var(--text-main)] text-[var(--bg-color)] text-[10px] font-semibold hover:opacity-90 transition">
-          Buradan Oku
-        </button>
-        <div class="flex items-center gap-1.5">
-          <button type="button" class="btn-bm-note px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-main)] transition">
-            ${noteText ? 'Notu Düzenle' : 'Not Ekle'}
-          </button>
-          <button type="button" class="btn-bm-card px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)] hover:text-[var(--orp-color)] transition" title="Görsel Kart Olarak İndir (PNG)">
-            Kart
-          </button>
-          <button type="button" class="btn-bm-copy px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-main)] transition">
-            Kopyala
-          </button>
-          <button type="button" class="btn-bm-del p-1 text-neutral-500 hover:text-red-400 transition" title="Sil">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-          </button>
-        </div>
-      </div>
-    `;
-
-    const noteEditor = card.querySelector('.bm-note-editor');
-    const noteInput = card.querySelector('.bm-note-input');
-    const noteSaveBtn = card.querySelector('.btn-bm-note-save');
-    const noteCancelBtn = card.querySelector('.btn-bm-note-cancel');
-
-    card.querySelector('.btn-bm-note').addEventListener('click', () => {
-      noteEditor.classList.toggle('hidden');
-      if (!noteEditor.classList.contains('hidden')) {
-        noteInput.value = bm.note || '';
-        noteInput.focus();
-      }
-    });
-
-    noteCancelBtn.addEventListener('click', () => {
-      noteEditor.classList.add('hidden');
-    });
-
-    noteSaveBtn.addEventListener('click', () => {
-      bm.note = (noteInput.value || '').trim();
-      void bookStore.persistBookmarksNow(AppState.bookmarks);
-      renderBookmarks();
-      showToast(bm.note ? 'Not kaydedildi' : 'Not temizlendi', '📝', 1800);
-    });
-
-    card.querySelector('.btn-bm-card').addEventListener('click', () => {
-      exportBookmarkCardPng(bm, { theme: AppState.theme, orpColor: AppState.orpColor });
-      showToast('Görsel alıntı kartı indirildi', '🖼️', 2200);
-    });
-
-    card.querySelector('.btn-bm-jump').addEventListener('click', () => {
-      const targetBook = AppState.books.find(b => b.id === bm.bookId);
-      if (targetBook) {
-        openReader(targetBook, bm.wordIndex, false, false);
-      } else {
-        showToast('Bu kitaba ait metin kitaplıktan silinmiş.', '⚠️', 2500);
-      }
-    });
-
-    card.querySelector('.btn-bm-copy').addEventListener('click', () => {
-      const baseCopy = `“${bm.sentence}” — ${bm.bookTitle} (Sayfa ${bm.page})`;
-      const copyStr = bm.note ? `${baseCopy}\nNot: ${bm.note}` : baseCopy;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(copyStr);
-      }
-      showToast('Alıntı panoya kopyalandı', '📋', 2000);
-    });
-
-    card.querySelector('.btn-bm-del').addEventListener('click', () => {
-      AppState.bookmarks = AppState.bookmarks.filter(x => x.id !== bm.id);
-      void bookStore.persistBookmarksNow(AppState.bookmarks);
-      renderBookmarks();
-    });
-
-    elements.bookmarksList.appendChild(card);
-  });
-}
+const renderLibrary = () => libraryView.renderLibrary();
+const renderBookmarks = () => bookmarksView.renderBookmarks();
 
 function isDuplicateBookTitle(candidateTitle, excludeBookId = null) {
   const norm = trLower(String(candidateTitle || '').trim());
@@ -1560,7 +1298,8 @@ function applyImportedPreferences(prefs) {
     ['smartPdfClean', 'settingSmartPdfClean'],
     ['dynamicLength', 'settingDynamicLength'],
     ['punctuationPause', 'settingPunctuationPause'],
-    ['pacerMode', 'settingPacerMode']
+    ['pacerMode', 'settingPacerMode'],
+    ['edgeTapZones', 'settingEdgeTap']
   ].forEach(([stateKey, elementKey]) => {
     if (typeof prefs[stateKey] === 'boolean') {
       AppState[stateKey] = prefs[stateKey];
@@ -1980,59 +1719,6 @@ function updateWordCountPreview() {
   elements.wordCountPreview.textContent = `${wordCount.toLocaleString('tr-TR')} kelime`;
 }
 
-/* =====================================================================
-   SPEED CALIBRATION MINI-PLAYER
-   ===================================================================== */
-const calState = {
-  isPlaying: false,
-  index: 0,
-  wpm: 450,
-  timerId: null
-};
-
-function renderCalibrationWord() {
-  const word = CALIBRATION_SAMPLE_WORDS[calState.index % CALIBRATION_SAMPLE_WORDS.length];
-  const { left, center, right } = calculateOrp(word);
-  elements.calOrpLeft.textContent = left;
-  elements.calOrpCenter.textContent = center;
-  elements.calOrpRight.textContent = right;
-}
-
-function updateCalibrationWpm(val) {
-  calState.wpm = Math.max(150, Math.min(950, val));
-  elements.calWpmSlider.value = calState.wpm;
-  elements.calWpmLabel.textContent = `${calState.wpm} WPM`;
-}
-
-function stopCalibrationPlayback() {
-  calState.isPlaying = false;
-  if (calState.timerId) {
-    clearTimeout(calState.timerId);
-    calState.timerId = null;
-  }
-  elements.btnCalToggle.textContent = 'Testi Başlat';
-}
-
-function stepCalibrationLoop() {
-  if (!calState.isPlaying) return;
-  renderCalibrationWord();
-  const delay = computeWordDelayMs({
-    word: CALIBRATION_SAMPLE_WORDS[calState.index],
-    index: calState.index,
-    totalWords: CALIBRATION_SAMPLE_WORDS.length,
-    wpm: calState.wpm,
-    playBurstWordCount: 25,
-    chapters: [],
-    isQuote: false,
-    settings: { rampUp: false, dynamicLength: true, punctuationPause: true }
-  });
-  calState.timerId = setTimeout(() => {
-    if (!calState.isPlaying) return;
-    calState.index = (calState.index + 1) % CALIBRATION_SAMPLE_WORDS.length;
-    stepCalibrationLoop();
-  }, delay);
-}
-
 function initEventListeners() {
   elements.tabLibrary.addEventListener('click', () => switchTab('library'));
   elements.tabAdd.addEventListener('click', () => switchTab('add'));
@@ -2122,6 +1808,27 @@ function initEventListeners() {
   });
 
   elements.inputContent.addEventListener('input', updateWordCountPreview);
+  if (elements.btnPasteClipboard) {
+    elements.btnPasteClipboard.addEventListener('click', async () => {
+      if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+        showToast('Tarayıcı pano erişimini desteklemiyor; metni doğrudan yapıştırın.', '⚠️', 2600);
+        return;
+      }
+      try {
+        const clipText = (await navigator.clipboard.readText()) || '';
+        if (!clipText.trim()) {
+          showToast('Panoda yapıştırılacak metin bulunamadı.', 'ℹ️', 2000);
+          return;
+        }
+        clearUploadedFileUI();
+        elements.inputContent.value = clipText;
+        updateWordCountPreview();
+        showToast('Panodaki metin yapıştırıldı', '📋', 1800);
+      } catch (e) {
+        showToast('Pano izni reddedildi; metni kutuya elle yapıştırabilirsiniz.', '⚠️', 2600);
+      }
+    });
+  }
   elements.inputPdfFile.addEventListener('change', (e) => void handlePdfUpload(e.target.files[0]));
   if (elements.inputEpubFile) elements.inputEpubFile.addEventListener('change', (e) => void handleEpubUpload(e.target.files[0]));
   if (elements.inputDocxFile) elements.inputDocxFile.addEventListener('change', (e) => void handleDocxUpload(e.target.files[0]));
@@ -2305,7 +2012,23 @@ function initEventListeners() {
       pauseReading();
     });
   }
-  elements.readerStage.addEventListener('click', togglePlay);
+  elements.readerStage.addEventListener('click', (e) => {
+    if (AppState.edgeTapZones && !AppState.showingHeadingCard && !AppState.countdownTimerId && typeof e.clientX === 'number') {
+      const rect = elements.readerStage.getBoundingClientRect();
+      if (rect && rect.width > 0) {
+        const ratio = (e.clientX - rect.left) / rect.width;
+        if (ratio < 0.22) {
+          stepWords(-5);
+          return;
+        }
+        if (ratio > 0.78) {
+          stepWords(5);
+          return;
+        }
+      }
+    }
+    togglePlay();
+  });
 
   if (elements.btnRewindSentence) {
     elements.btnRewindSentence.addEventListener('click', (e) => {
@@ -2353,6 +2076,12 @@ function initEventListeners() {
     elements.settingPacerMode.addEventListener('change', (e) => {
       AppState.pacerMode = e.target.checked;
       AppState.pacerLastStepIndex = Math.floor(activeReadingTimer.getElapsedMs() / 60000);
+      bookStore.savePreferencesSnapshot(AppState);
+    });
+  }
+  if (elements.settingEdgeTap) {
+    elements.settingEdgeTap.addEventListener('change', (e) => {
+      AppState.edgeTapZones = e.target.checked;
       bookStore.savePreferencesSnapshot(AppState);
     });
   }
@@ -2432,50 +2161,7 @@ function initEventListeners() {
     btn.addEventListener('click', () => applyOrpColor(btn.dataset.color));
   });
 
-  // Calibration modal listeners
-  if (elements.btnOpenCalibration) {
-    elements.btnOpenCalibration.addEventListener('click', () => {
-      calState.index = 0;
-      updateCalibrationWpm(AppState.wpm);
-      renderCalibrationWord();
-      stopCalibrationPlayback();
-      elements.calibrationModal.classList.remove('hidden');
-    });
-  }
-  if (elements.btnCloseCalibration) {
-    elements.btnCloseCalibration.addEventListener('click', () => {
-      stopCalibrationPlayback();
-      elements.calibrationModal.classList.add('hidden');
-    });
-  }
-  if (elements.calWpmSlider) {
-    elements.calWpmSlider.addEventListener('input', (e) => updateCalibrationWpm(parseInt(e.target.value, 10)));
-  }
-  if (elements.btnCalSlower) {
-    elements.btnCalSlower.addEventListener('click', () => updateCalibrationWpm(calState.wpm - 50));
-  }
-  if (elements.btnCalFaster) {
-    elements.btnCalFaster.addEventListener('click', () => updateCalibrationWpm(calState.wpm + 50));
-  }
-  if (elements.btnCalToggle) {
-    elements.btnCalToggle.addEventListener('click', () => {
-      if (calState.isPlaying) {
-        stopCalibrationPlayback();
-      } else {
-        calState.isPlaying = true;
-        elements.btnCalToggle.textContent = 'Durdur';
-        stepCalibrationLoop();
-      }
-    });
-  }
-  if (elements.btnCalApply) {
-    elements.btnCalApply.addEventListener('click', () => {
-      stopCalibrationPlayback();
-      setWpm(calState.wpm);
-      elements.calibrationModal.classList.add('hidden');
-      showToast(`Okuma hızı ${calState.wpm} WPM olarak ayarlandı.`, '⚡', 2500);
-    });
-  }
+  calibrationModal.initCalibrationListeners();
 
   elements.btnCompletionRestart.addEventListener('click', () => {
     elements.completionModal.classList.add('hidden');
@@ -2592,6 +2278,9 @@ function initEventListeners() {
 async function initApp() {
   const prefs = bookStore.loadPreferences(AppState.todayDateStr);
   Object.assign(AppState, prefs);
+  const streakMeta = bookStore.getStreakMeta();
+  AppState.streakCount = streakMeta.count;
+  AppState.streakLastReadDate = streakMeta.lastReadDate;
 
   const loaded = await bookStore.loadInitialLibraryAndBookmarks();
   AppState.books = loaded.books;
@@ -2609,6 +2298,7 @@ async function initApp() {
   elements.settingPunctuationPause.checked = AppState.punctuationPause;
   if (elements.settingRampUp) elements.settingRampUp.checked = AppState.rampUp;
   if (elements.settingPacerMode) elements.settingPacerMode.checked = Boolean(AppState.pacerMode);
+  if (elements.settingEdgeTap) elements.settingEdgeTap.checked = Boolean(AppState.edgeTapZones);
   if (elements.settingPausedContext) elements.settingPausedContext.checked = AppState.pausedContext;
   if (elements.settingEyeBreak) elements.settingEyeBreak.checked = AppState.eyeBreak;
   setDailyWordGoal(AppState.dailyWordGoal);

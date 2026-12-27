@@ -1,4 +1,4 @@
-const CACHE_NAME = 'odak-cache-v1.2.0';
+const CACHE_NAME = 'odak-cache-v1.3.0';
 
 // Uygulamanin calismasi icin gereken her sey kendi sunucumuzda; ilk acilista cihaza indirilir.
 const APP_SHELL_ASSETS = [
@@ -20,7 +20,11 @@ const APP_SHELL_ASSETS = [
   './src/core/rsvp-engine.js',
   './src/storage/book-store.js',
   './src/ui/fulltext-virtual.js',
-  './src/ui/quote-card.js'
+  './src/ui/quote-card.js',
+  './src/ui/library-view.js',
+  './src/ui/bookmarks-view.js',
+  './src/ui/calibration-modal.js',
+  './src/workers/pdf-clean-worker.js'
 ];
 
 // Yazi tipleri disaridan gelir; ilk cevrimici kullanimda onbellege alinir

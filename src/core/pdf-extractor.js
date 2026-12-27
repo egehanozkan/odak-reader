@@ -1574,6 +1574,48 @@ async function extractNativePdfOutline(pdf) {
   return outlineEntries;
 }
 
+async function assemblePdfDocumentOffMainThread(rawPages, outlineEntries, options) {
+  const canUseModuleWorker =
+    typeof Worker === 'function' &&
+    typeof location !== 'undefined' &&
+    (location.protocol === 'http:' || location.protocol === 'https:');
+
+  if (!canUseModuleWorker) {
+    return assemblePdfDocumentFromRawPages(rawPages, outlineEntries, options);
+  }
+
+  return new Promise((resolve) => {
+    let worker = null;
+    const fallbackSync = () => {
+      if (worker) {
+        try { worker.terminate(); } catch (e) {}
+        worker = null;
+      }
+      resolve(assemblePdfDocumentFromRawPages(rawPages, outlineEntries, options));
+    };
+
+    try {
+      worker = new Worker('./src/workers/pdf-clean-worker.js', { type: 'module' });
+      worker.onmessage = (event) => {
+        const data = event.data;
+        if (worker) {
+          try { worker.terminate(); } catch (e) {}
+          worker = null;
+        }
+        if (data && data.ok && data.result) {
+          resolve(data.result);
+        } else {
+          resolve(assemblePdfDocumentFromRawPages(rawPages, outlineEntries, options));
+        }
+      };
+      worker.onerror = () => fallbackSync();
+      worker.postMessage({ rawPages, outlineEntries, options });
+    } catch (e) {
+      fallbackSync();
+    }
+  });
+}
+
 export async function parsePdfArrayBuffer(arrayBuffer, options = {}, onProgress = null) {
   if (typeof pdfjsLib === 'undefined') {
     throw new Error('PDF motoru henüz hazır değil.');
@@ -1611,7 +1653,7 @@ export async function parsePdfArrayBuffer(arrayBuffer, options = {}, onProgress 
     });
   }
 
-  const result = assemblePdfDocumentFromRawPages(rawPages, nativeOutline, {
+  const result = await assemblePdfDocumentOffMainThread(rawPages, nativeOutline, {
     smartPdfClean: options.smartPdfClean !== false,
     totalPages: numPages
   });

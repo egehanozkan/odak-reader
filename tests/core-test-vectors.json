@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "description": "Language-agnostic golden test vectors for Odak core algorithms (ORP, timing, Pacer, sentence boundaries, Turkish text, streak). Intended for verifying future Swift/WatchKit and Kotlin ports produce identical behavior to the JS engine.",
+  "orp": [
+    { "word": "geliştirmek", "expected": { "left": "geliş", "center": "t", "right": "irmek" } },
+    { "word": "kitap", "expected": { "left": "ki", "center": "t", "right": "ap" } },
+    { "word": "“satranç”", "expected": { "left": "“sat", "center": "r", "right": "anç”" } },
+    { "word": "a", "expected": { "left": "", "center": "a", "right": "" } },
+    { "word": "ve", "expected": { "left": "", "center": "v", "right": "e" } },
+    { "word": "1923.", "expected": { "left": "1", "center": "9", "right": "23." } }
+  ],
+  "wordDelayMs": [
+    {
+      "name": "base-600wpm-medium-word",
+      "input": { "word": "kitap", "index": 10, "totalWords": 100, "wpm": 600, "playBurstWordCount": 25, "chapters": [], "isQuote": false, "settings": { "rampUp": true, "dynamicLength": true, "punctuationPause": true } },
+      "expectedMs": 100
+    },
+    {
+      "name": "short-word-faster",
+      "input": { "word": "ve", "index": 10, "totalWords": 100, "wpm": 600, "playBurstWordCount": 25, "chapters": [], "isQuote": false, "settings": { "rampUp": true, "dynamicLength": true, "punctuationPause": true } },
+      "expectedMs": 90
+    },
+    {
+      "name": "long-word-slower",
+      "input": { "word": "geliştirmek", "index": 10, "totalWords": 100, "wpm": 600, "playBurstWordCount": 25, "chapters": [], "isQuote": false, "settings": { "rampUp": true, "dynamicLength": true, "punctuationPause": true } },
+      "expectedMs": 125
+    },
+    {
+      "name": "quote-word-slower",
+      "input": { "word": "kitap", "index": 10, "totalWords": 100, "wpm": 600, "playBurstWordCount": 25, "chapters": [], "isQuote": true, "settings": { "rampUp": true, "dynamicLength": true, "punctuationPause": true } },
+      "expectedMs": 112
+    },
+    {
+      "name": "comma-pause",
+      "input": { "word": "kitap,", "index": 10, "totalWords": 100, "wpm": 600, "playBurstWordCount": 25, "chapters": [], "isQuote": false, "settings": { "rampUp": true, "dynamicLength": true, "punctuationPause": true } },
+      "expectedMs": 210
+    },
+    {
+      "name": "sentence-end-pause",
+      "input": { "word": "kitap.", "index": 10, "totalWords": 100, "wpm": 600, "playBurstWordCount": 25, "chapters": [], "isQuote": false, "settings": { "rampUp": true, "dynamicLength": true, "punctuationPause": true } },
+      "expectedMs": 380
+    },
+    {
+      "name": "boundary-last-word",
+      "input": { "word": "kitap", "index": 99, "totalWords": 100, "wpm": 600, "playBurstWordCount": 25, "chapters": [], "isQuote": false, "settings": { "rampUp": true, "dynamicLength": true, "punctuationPause": true } },
+      "expectedMs": 820
+    },
+    {
+      "name": "boundary-penultimate-word",
+      "input": { "word": "kitap", "index": 98, "totalWords": 100, "wpm": 600, "playBurstWordCount": 25, "chapters": [], "isQuote": false, "settings": { "rampUp": true, "dynamicLength": true, "punctuationPause": true } },
+      "expectedMs": 300
+    },
+    {
+      "name": "boundary-antepenultimate-word",
+      "input": { "word": "kitap", "index": 97, "totalWords": 100, "wpm": 600, "playBurstWordCount": 25, "chapters": [], "isQuote": false, "settings": { "rampUp": true, "dynamicLength": true, "punctuationPause": true } },
+      "expectedMs": 220
+    }
+  ],
+  "pacer": [
+    { "name": "before-1min", "input": { "currentWpm": 450, "activeElapsedMs": 59000, "lastStepIndex": 0 }, "expected": { "shouldBump": false, "nextWpm": 450, "nextStepIndex": 0 } },
+    { "name": "at-1min", "input": { "currentWpm": 450, "activeElapsedMs": 60000, "lastStepIndex": 0 }, "expected": { "shouldBump": true, "nextWpm": 465, "nextStepIndex": 1 } },
+    { "name": "capped-at-1000", "input": { "currentWpm": 995, "activeElapsedMs": 120000, "lastStepIndex": 0 }, "expected": { "shouldBump": true, "nextWpm": 1000, "nextStepIndex": 2 } }
+  ],
+  "sentenceStart": [
+    {
+      "name": "respects-abbreviation",
+      "words": ["İlk", "cümle.", "Dr.", "Ahmet", "geldi.", "Yeni", "cümle"],
+      "currentIndex": 4,
+      "chapters": [],
+      "expectedIndex": 2
+    },
+    {
+      "name": "stops-at-chapter-boundary",
+      "words": ["Önsöz", "metni", "Bölüm", "başladı"],
+      "currentIndex": 3,
+      "chapters": [{ "wordIndex": 2 }],
+      "expectedIndex": 2
+    }
+  ],
+  "turkishText": [
+    { "fn": "trLower", "input": "İSTANBUL IĞDIR ŞİĞÜÖÇ", "expected": "istanbul ığdır şiğüöç" },
+    { "fn": "trUpper", "input": "istanbul ığdır şiğüöç", "expected": "İSTANBUL IĞDIR ŞİĞÜÖÇ" },
+    { "fn": "repairBrokenTokens", "input": "n den si vil görm ek", "expected": "neden sivil görmek" },
+    { "fn": "repairBrokenTokens", "input": "bir su içti", "expected": "bir su içti" }
+  ],
+  "readingStreak": [
+    { "name": "first-day", "prevStreak": 0, "prevLastReadDate": "", "todayDateStr": "2026-12-27", "expected": 1 },
+    { "name": "same-day", "prevStreak": 3, "prevLastReadDate": "2026-12-27", "todayDateStr": "2026-12-27", "expected": 3 },
+    { "name": "consecutive-day", "prevStreak": 3, "prevLastReadDate": "2026-12-26", "todayDateStr": "2026-12-27", "expected": 4 },
+    { "name": "broken-streak", "prevStreak": 3, "prevLastReadDate": "2026-12-24", "todayDateStr": "2026-12-27", "expected": 1 }
+  ]
+}

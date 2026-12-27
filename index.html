@@ -57,6 +57,7 @@
             <div class="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
               <svg class="w-3.5 h-3.5 text-amber-500" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clip-rule="evenodd"></path></svg>
               <span>BUGÜN OKUNAN</span>
+              <span id="stats-streak-badge" class="hidden px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400 text-[10px] font-semibold">🔥 1 gün</span>
             </div>
             <div class="text-base font-bold text-[var(--text-main)]">
               <span id="stats-daily-words" class="font-mono">0</span> <span class="text-xs font-normal text-[var(--text-muted)]">kelime</span>
@@ -224,9 +225,14 @@
 
         <!-- Manual Text Input Area (Automatically hidden when a file is uploaded) -->
         <div id="manual-text-wrapper" class="flex-1 flex flex-col">
-          <div class="flex justify-between items-center mb-1">
+          <div class="flex justify-between items-center mb-1 gap-2">
             <span class="text-[11px] text-[var(--text-muted)]">Metin (Doğrudan Yapıştır)</span>
-            <span id="word-count-preview" class="text-[11px] text-[var(--text-muted)] font-mono">0 kelime</span>
+            <div class="flex items-center gap-2">
+              <button type="button" id="btn-paste-clipboard" class="px-2 py-0.5 rounded-lg border border-[var(--card-border)] hover:border-[var(--text-muted)] text-[10px] font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] transition">
+                📋 Panodan Yapıştır
+              </button>
+              <span id="word-count-preview" class="text-[11px] text-[var(--text-muted)] font-mono">0 kelime</span>
+            </div>
           </div>
           <textarea id="input-content" rows="8" placeholder="Metninizi buraya yapıştırın veya yukarıdan PDF / TXT dosyası yükleyin..." class="w-full flex-1 px-3.5 py-2.5 rounded-xl bg-[var(--card-bg)] border border-[var(--card-border)] text-sm text-[var(--text-main)] focus:outline-none focus:border-[var(--text-muted)] transition resize-none leading-relaxed placeholder:text-neutral-600"></textarea>
         </div>
@@ -413,6 +419,18 @@
           </div>
           <label class="relative inline-flex items-center cursor-pointer shrink-0">
             <input type="checkbox" id="setting-pacer-mode" class="sr-only peer">
+            <div class="w-10 h-5 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[var(--orp-color)]"></div>
+          </label>
+        </div>
+
+        <!-- Kenar Dokunma Kontrolleri -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-between">
+          <div class="pr-2">
+            <div class="text-xs font-medium text-[var(--text-main)]">Kenar Dokunma Kontrolleri</div>
+            <div class="text-[11px] text-[var(--text-muted)] mt-0.5">Okuma ekranında sol/sağ kenara dokunarak ±5 kelime geri veya ileri sarar</div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input type="checkbox" id="setting-edge-tap" class="sr-only peer">
             <div class="w-10 h-5 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[var(--orp-color)]"></div>
           </label>
         </div>
