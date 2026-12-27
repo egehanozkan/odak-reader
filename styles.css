@@ -176,7 +176,6 @@ input[type=range]::-webkit-slider-thumb:hover {
   background-color: rgba(161, 161, 170, 0.35);
   border-radius: 9999px;
 }
-}
 
 .view-container {
   transition: opacity 0.2s ease-in-out;

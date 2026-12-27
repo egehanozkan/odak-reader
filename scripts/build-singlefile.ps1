@@ -14,6 +14,7 @@ $moduleOrder = @(
   'src\core\rsvp-engine.js',
   'src\storage\book-store.js',
   'src\ui\fulltext-virtual.js',
+  'src\ui\quote-card.js',
   'src\app.js'
 )
 
@@ -48,6 +49,11 @@ foreach ($relPath in $moduleOrder) {
 
 [void]$jsBuilder.AppendLine('})();')
 $bundledJs = $jsBuilder.ToString()
+
+# Strip external PWA links in single-file portable build to avoid file:// missing-asset errors
+$html = [System.Text.RegularExpressions.Regex]::Replace($html, "(?m)^\s*<link rel=`"manifest`" href=`"\./manifest\.json`">\r?\n?", '')
+$html = [System.Text.RegularExpressions.Regex]::Replace($html, "(?m)^\s*<link rel=`"icon`" type=`"image/svg\+xml`" href=`"\./icon\.svg`">\r?\n?", '')
+$html = [System.Text.RegularExpressions.Regex]::Replace($html, "(?m)^\s*<link rel=`"apple-touch-icon`" sizes=`"192x192`" href=`"\./icons/icon-192\.png`">\r?\n?", '')
 
 # Replace external stylesheet link and module script tag with inline blocks
 $html = $html.Replace('<link rel="stylesheet" href="./styles.css">', "<style>`r`n$css`r`n  </style>")

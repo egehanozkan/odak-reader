@@ -48,15 +48,28 @@ import {
   createActiveReadingTimer,
   computeCompletionStats,
   isReaderShortcutAllowed,
-  buildShareText
+  buildShareText,
+  computePacerNextWpm
 } from '../src/core/rsvp-engine.js';
 
 import {
   INITIAL_SAMPLE_TEXTS,
   findLastReadBook,
   pickUntitledName,
-  sanitizeSavedBook
+  sanitizeSavedBook,
+  getBookReadingStatus,
+  filterLibraryBooks,
+  computeDailyGoalProgress,
+  serializeLibraryBackup,
+  parseLibraryBackup,
+  mergeLibraryBackup
 } from '../src/storage/book-store.js';
+
+import {
+  QUOTE_CARD_PALETTES,
+  getQuoteCardPalette,
+  wrapCardTextLines
+} from '../src/ui/quote-card.js';
 
 export function runAllTests() {
   const results = {
@@ -1575,7 +1588,7 @@ export function runAllTests() {
 
   // Keys work in the reader, but not together with Ctrl, Cmd or Alt and not behind a dialog
   const isAllowed = (code, dialog = '', modifiers = {}) => isReaderShortcutAllowed({ code, ...modifiers }, dialog);
-  ['Space', 'ArrowLeft', 'ArrowUp', 'KeyB', 'KeyT', 'KeyF', 'Escape'].forEach(code => {
+  ['Space', 'ArrowLeft', 'ArrowUp', 'KeyB', 'KeyR', 'KeyT', 'KeyF', 'Escape'].forEach(code => {
     assertEq(C9, `shortcut-in-reader-${code}`, isAllowed(code), true);
     ['ctrlKey', 'metaKey', 'altKey'].forEach(key => assertEq(C9, `shortcut-with-${key}-${code}`, isAllowed(code, '', { [key]: true }), false));
   });
@@ -1598,6 +1611,122 @@ export function runAllTests() {
     const { averageWpm, elapsedSec, savedSec } = computeCompletionStats({ totalWords, sessionWords, activeMs, wpm });
     assertEq(C9, `completion-${name}`, [averageWpm, elapsedSec, savedSec].join(), expected.join());
   });
+
+  /* =====================================================================
+     10. v1.1 FEATURES (Pacer, Filter, Daily Goal, Backup, Quote Card)
+     ===================================================================== */
+  const C10 = '10. v1.1 Features';
+
+  // Pacer gradual speed-training curve
+  const pacerWait = computePacerNextWpm({ currentWpm: 450, activeElapsedMs: 59999, lastStepIndex: 0 });
+  assertEq(C10, 'pacer-before-interval-no-bump', [pacerWait.shouldBump, pacerWait.nextWpm, pacerWait.nextStepIndex].join(), 'false,450,0');
+  const pacerStep1 = computePacerNextWpm({ currentWpm: 450, activeElapsedMs: 60000, lastStepIndex: 0 });
+  assertEq(C10, 'pacer-first-minute-bump', [pacerStep1.shouldBump, pacerStep1.nextWpm, pacerStep1.nextStepIndex].join(), 'true,465,1');
+  const pacerSame = computePacerNextWpm({ currentWpm: 465, activeElapsedMs: 90000, lastStepIndex: 1 });
+  assertEq(C10, 'pacer-idempotent-same-step', [pacerSame.shouldBump, pacerSame.nextWpm, pacerSame.nextStepIndex].join(), 'false,465,1');
+  const pacerMulti = computePacerNextWpm({ currentWpm: 450, activeElapsedMs: 185000, lastStepIndex: 0 });
+  assertEq(C10, 'pacer-multi-step-jump', [pacerMulti.shouldBump, pacerMulti.nextWpm, pacerMulti.nextStepIndex].join(), 'true,495,3');
+  const pacerCap = computePacerNextWpm({ currentWpm: 990, activeElapsedMs: 120000, lastStepIndex: 0 });
+  assertEq(C10, 'pacer-capped-at-max', [pacerCap.shouldBump, pacerCap.nextWpm, pacerCap.nextStepIndex].join(), 'true,1000,2');
+  const pacerAtCap = computePacerNextWpm({ currentWpm: 1000, activeElapsedMs: 120000, lastStepIndex: 1 });
+  assertEq(C10, 'pacer-already-at-max-no-bump', [pacerAtCap.shouldBump, pacerAtCap.nextWpm, pacerAtCap.nextStepIndex].join(), 'false,1000,2');
+
+  // Book status & library search/filter (Turkish case-insensitive)
+  const sampleFilterBooks = [
+    { id: 'b1', title: 'İstanbul Hatırası', totalWords: 100, progressIndex: 20 },
+    { id: 'b2', title: 'Şiir ve Ritim', totalWords: 50, progressIndex: 49 },
+    { id: 'b3', title: 'Çiçeklerin Dili', totalWords: 80, progressIndex: 0 }
+  ];
+  assertEq(C10, 'status-reading', getBookReadingStatus(sampleFilterBooks[0]), 'reading');
+  assertEq(C10, 'status-completed', getBookReadingStatus(sampleFilterBooks[1]), 'completed');
+  assertEq(C10, 'status-new-is-reading', getBookReadingStatus(sampleFilterBooks[2]), 'reading');
+  assertEq(C10, 'filter-all', filterLibraryBooks(sampleFilterBooks, { status: 'all' }).map(b => b.id).join(), 'b1,b2,b3');
+  assertEq(C10, 'filter-reading', filterLibraryBooks(sampleFilterBooks, { status: 'reading' }).map(b => b.id).join(), 'b1,b3');
+  assertEq(C10, 'filter-completed', filterLibraryBooks(sampleFilterBooks, { status: 'completed' }).map(b => b.id).join(), 'b2');
+  assertEq(C10, 'filter-query-tr-i', filterLibraryBooks(sampleFilterBooks, { query: 'istanbul' }).map(b => b.id).join(), 'b1');
+  assertEq(C10, 'filter-query-tr-sh', filterLibraryBooks(sampleFilterBooks, { query: 'ŞİİR' }).map(b => b.id).join(), 'b2');
+  assertEq(C10, 'filter-query-combined', filterLibraryBooks(sampleFilterBooks, { query: 'çiçek', status: 'reading' }).map(b => b.id).join(), 'b3');
+  assertEq(C10, 'filter-query-combined-empty', filterLibraryBooks(sampleFilterBooks, { query: 'çiçek', status: 'completed' }).length, 0);
+
+  // Daily goal progress helper
+  const g0 = computeDailyGoalProgress(0, 1000);
+  assertEq(C10, 'goal-zero', [g0.percent, g0.remaining, g0.reached].join(), '0,1000,false');
+  const gHalf = computeDailyGoalProgress(450, 1000);
+  assertEq(C10, 'goal-partial', [gHalf.percent, gHalf.remaining, gHalf.reached].join(), '45,550,false');
+  const gDone = computeDailyGoalProgress(1000, 1000);
+  assertEq(C10, 'goal-exact', [gDone.percent, gDone.remaining, gDone.reached].join(), '100,0,true');
+  const gOver = computeDailyGoalProgress(1850, 1000);
+  assertEq(C10, 'goal-over-clamped', [gOver.percent, gOver.remaining, gOver.reached].join(), '100,0,true');
+  const gBad = computeDailyGoalProgress(250, 0);
+  assertEq(C10, 'goal-invalid-fallback', [gBad.goalWords, gBad.percent].join(), '1000,25');
+
+  // Backup serialize / parse / merge
+  const bkBooks = [
+    { id: 'pub-1', title: 'Deneme Kitabı', content: 'Bir iki üç dört beş.', progressIndex: 2, totalWords: 5, lastReadAt: 100, isEphemeral: false },
+    { id: 'sec-1', title: 'Gizli', content: 'Çok gizli metin.', progressIndex: 0, totalWords: 3, isEphemeral: true }
+  ];
+  const bkBookmarks = [
+    { id: 'bm-pub', bookId: 'pub-1', bookTitle: 'Deneme Kitabı', page: 1, wordIndex: 0, sentence: 'Bir iki üç.', note: 'Önemli not' },
+    { id: 'bm-sec', bookId: 'sec-1', bookTitle: 'Gizli', page: 1, wordIndex: 0, sentence: 'Çok gizli.' }
+  ];
+  const serialized = serializeLibraryBackup(bkBooks, bkBookmarks, { wpm: 500, dailyWordGoal: 2000, pacerMode: true });
+  assertEq(C10, 'backup-strips-ephemeral-book', serialized.books.map(b => b.id).join(), 'pub-1');
+  assertEq(C10, 'backup-strips-ephemeral-bookmark', serialized.bookmarks.map(b => b.id).join(), 'bm-pub');
+  assertEq(C10, 'backup-preserves-note', serialized.bookmarks[0].note, 'Önemli not');
+  assertEq(C10, 'backup-preserves-prefs', [serialized.preferences.wpm, serialized.preferences.dailyWordGoal, serialized.preferences.pacerMode].join(), '500,2000,true');
+
+  const badJson = parseLibraryBackup('{not-valid-json');
+  assertEq(C10, 'backup-parse-bad-json', badJson.ok, false);
+  const badShape = parseLibraryBackup(JSON.stringify({ hello: 'world' }));
+  assertEq(C10, 'backup-parse-bad-shape', badShape.ok, false);
+
+  const parsedBackup = parseLibraryBackup(JSON.stringify(serialized));
+  assertEq(C10, 'backup-parse-ok', parsedBackup.ok, true);
+  assertEq(C10, 'backup-parse-note', parsedBackup.bookmarks[0].note, 'Önemli not');
+  assertEq(C10, 'backup-parse-goal', parsedBackup.preferences.dailyWordGoal, 2000);
+
+  const mergeRes = mergeLibraryBackup(
+    [{ id: 'pub-1', title: 'Deneme Kitabı', content: 'Bir iki üç dört beş.', progressIndex: 1, totalWords: 5, lastReadAt: 50 }],
+    [{ id: 'bm-pub', bookId: 'pub-1', bookTitle: 'Deneme Kitabı', page: 1, wordIndex: 0, sentence: 'Bir iki üç.', note: '' }],
+    {
+      books: [
+        { id: 'pub-1', title: 'Deneme Kitabı', content: 'Bir iki üç dört beş.', progressIndex: 4, totalWords: 5, lastReadAt: 200 },
+        { id: 'new-dup-title', title: 'Deneme Kitabı', content: 'Tamamen farklı ikinci kitap içeriği burada.', progressIndex: 0, totalWords: 6 },
+        { id: 'alias-same', title: 'Aynı Kitap', content: 'Kısa.', progressIndex: 0, totalWords: 1 }
+      ],
+      bookmarks: [
+        { id: 'bm-pub', bookId: 'pub-1', bookTitle: 'Deneme Kitabı', page: 1, wordIndex: 0, sentence: 'Bir iki üç.', note: 'Yedekten gelen not' },
+        { id: 'bm-new', bookId: 'new-dup-title', bookTitle: 'Deneme Kitabı', page: 1, wordIndex: 0, sentence: 'Farklı cümle.', note: 'Yeni not' }
+      ]
+    }
+  );
+  assertEq(C10, 'backup-merge-keeps-higher-progress', mergeRes.books[0].progressIndex, 4);
+  assertEq(C10, 'backup-merge-counts', [mergeRes.addedBooks, mergeRes.updatedBooks, mergeRes.addedBookmarks].join(), '2,1,1');
+  assertEq(C10, 'backup-merge-disambiguates-title', mergeRes.books[1].title, 'Deneme Kitabı (Yedek)');
+  assertEq(C10, 'backup-merge-fills-missing-note', mergeRes.bookmarks[0].note, 'Yedekten gelen not');
+
+  // Same-title + same-word-count bookmark ID remapping
+  const remapRes = mergeLibraryBackup(
+    [{ id: 'local-id', title: 'Satranç', content: 'Bir iki üç.', progressIndex: 0, totalWords: 3 }],
+    [],
+    {
+      books: [{ id: 'other-id', title: 'Satranç', content: 'Bir iki üç.', progressIndex: 2, totalWords: 3 }],
+      bookmarks: [{ id: 'bm-remap', bookId: 'other-id', bookTitle: 'Satranç', page: 1, wordIndex: 0, sentence: 'Bir iki üç.' }]
+    }
+  );
+  assertEq(C10, 'backup-merge-remaps-book-id', [remapRes.books.length, remapRes.books[0].progressIndex, remapRes.bookmarks[0].bookId].join(), '1,2,local-id');
+
+  // Quote card palette & text wrapper
+  assertEq(C10, 'quote-card-all-7-themes', Object.keys(QUOTE_CARD_PALETTES).length, 7);
+  assertEq(C10, 'quote-card-monochrome-fallback', getQuoteCardPalette('light', 'monochrome').accent, '#0f172a');
+  assertEq(C10, 'quote-card-custom-accent', getQuoteCardPalette('slate', '#10b981').accent, '#10b981');
+  const wrappedSimple = wrapCardTextLines('Bir iki üç dört beş altı', 100, (s) => s.length * 10, 5);
+  assertEq(C10, 'quote-card-wrap-lines', wrappedSimple.join('|'), 'Bir iki üç|dört beş|altı');
+  const wrappedLongWord = wrapCardTextLines('uzunkelimedizisi', 60, (s) => s.length * 10, 4);
+  assertEq(C10, 'quote-card-wrap-breaks-long-word', wrappedLongWord.join('|'), 'uzunke|limedi|zisi');
+  const wrappedTrunc = wrapCardTextLines('Bir iki üç dört beş altı yedi sekiz dokuz on', 100, (s) => s.length * 10, 2);
+  assertEq(C10, 'quote-card-wrap-ellipsis', wrappedTrunc.length, 2);
+  assertEq(C10, 'quote-card-wrap-ends-ellipsis', wrappedTrunc[1].endsWith('…'), true);
 
   return results;
 }

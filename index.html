@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Odak">
   <meta name="theme-color" content="#121214">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" sizes="192x192" href="./icons/icon-192.png">
   <title>Odak — Minimalist RSVP Hızlı Okuyucu</title>
 
   <!-- Tailwind CSS -->
@@ -47,22 +51,33 @@
       </header>
 
       <!-- Daily Stats & Time Saved Widget -->
-      <div id="stats-banner" class="mb-5 p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-between">
-        <div class="space-y-0.5">
-          <div class="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
-            <svg class="w-3.5 h-3.5 text-amber-500" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clip-rule="evenodd"></path></svg>
-            <span>BUGÜN OKUNAN</span>
+      <div id="stats-banner" class="mb-5 p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <div class="space-y-0.5">
+            <div class="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
+              <svg class="w-3.5 h-3.5 text-amber-500" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clip-rule="evenodd"></path></svg>
+              <span>BUGÜN OKUNAN</span>
+            </div>
+            <div class="text-base font-bold text-[var(--text-main)]">
+              <span id="stats-daily-words" class="font-mono">0</span> <span class="text-xs font-normal text-[var(--text-muted)]">kelime</span>
+            </div>
+            <p id="stats-time-saved" class="text-[11px] text-emerald-400 font-medium">
+              Geleneksel okumaya kıyasla zaman tasarrufu
+            </p>
           </div>
-          <div class="text-base font-bold text-[var(--text-main)]">
-            <span id="stats-daily-words" class="font-mono">0</span> <span class="text-xs font-normal text-[var(--text-muted)]">kelime</span>
+          <div class="shrink-0 min-w-[4.5rem] px-2.5 h-10 rounded-xl bg-neutral-800/40 border border-neutral-700/30 flex items-center justify-center text-xs font-mono font-bold text-[var(--text-main)] whitespace-nowrap">
+            <span id="stats-speed-badge">450</span>
+            <span class="text-[8px] block font-normal text-neutral-400 ml-0.5">WPM</span>
           </div>
-          <p id="stats-time-saved" class="text-[11px] text-emerald-400 font-medium">
-            Geleneksel okumaya kıyasla zaman tasarrufu
-          </p>
         </div>
-        <div class="shrink-0 min-w-[4.5rem] px-2.5 h-10 rounded-xl bg-neutral-800/40 border border-neutral-700/30 flex items-center justify-center text-xs font-mono font-bold text-[var(--text-main)] whitespace-nowrap">
-          <span id="stats-speed-badge">450</span>
-          <span class="text-[8px] block font-normal text-neutral-400 ml-0.5">WPM</span>
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+            <span>Günlük Hedef</span>
+            <span id="stats-goal-label" class="font-mono font-medium">0 / 1.000 (%0)</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-neutral-800/60 overflow-hidden">
+            <div id="stats-goal-fill" class="h-full rounded-full bg-[var(--orp-color)] transition-all duration-300" style="width: 0%;"></div>
+          </div>
         </div>
       </div>
 
@@ -84,8 +99,26 @@
 
       <!-- Book List -->
       <div class="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-2">Kitaplar ve Metinler</div>
+      <div id="library-filter-bar" class="mb-3 space-y-2">
+        <div class="relative">
+          <svg class="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"></path></svg>
+          <input type="search" id="library-search-input" placeholder="Kitaplarda ara..." class="w-full pl-9 pr-8 py-2 rounded-xl bg-[var(--card-bg)] border border-[var(--card-border)] text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--text-muted)] transition placeholder:text-neutral-500">
+          <button type="button" id="btn-clear-library-search" class="hidden absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-main)]" aria-label="Aramayı Temizle">×</button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" class="library-filter-btn px-3 py-1 rounded-full text-[11px] font-medium border transition bg-[var(--text-main)] text-[var(--bg-color)] border-[var(--text-main)]" data-filter="all">Tümü</button>
+          <button type="button" class="library-filter-btn px-3 py-1 rounded-full text-[11px] font-medium border transition bg-[var(--card-bg)] text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)]" data-filter="reading">Okunuyor</button>
+          <button type="button" class="library-filter-btn px-3 py-1 rounded-full text-[11px] font-medium border transition bg-[var(--card-bg)] text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)]" data-filter="completed">Tamamlananlar</button>
+        </div>
+      </div>
       <div id="library-list" class="space-y-3">
         <!-- Rendered by JavaScript -->
+      </div>
+      <div id="library-no-match" class="hidden py-10 text-center space-y-2">
+        <p class="text-xs text-[var(--text-muted)]">Aramanızla eşleşen metin bulunamadı.</p>
+        <button type="button" id="btn-reset-library-filter" class="px-3 py-1.5 rounded-xl bg-[var(--card-bg)] border border-[var(--card-border)] text-[11px] font-medium text-[var(--text-main)] hover:border-[var(--text-muted)] transition">
+          Filtreyi Temizle
+        </button>
       </div>
 
       <!-- Empty State -->
@@ -244,10 +277,24 @@
             <span class="text-xs font-medium text-[var(--text-main)]">Okuma Hızı</span>
             <span id="settings-wpm-label" class="text-xs font-mono font-semibold text-[var(--text-main)]">450 WPM</span>
           </div>
-          <input type="range" id="settings-wpm-slider" min="100" max="1000" step="25" value="450" class="w-full">
+          <input type="range" id="settings-wpm-slider" min="100" max="1000" step="5" value="450" class="w-full">
           <button type="button" id="btn-open-calibration" class="w-full py-2 rounded-xl border border-[var(--card-border)] hover:border-[var(--orp-color)] text-[11px] font-semibold text-[var(--text-main)] transition flex items-center justify-center gap-1.5">
             <span>⚡ 1 Dakikalık Hız Kalibrasyon Testi</span>
           </button>
+        </div>
+
+        <!-- Daily Word Goal Selector -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-[var(--text-main)]">Günlük Kelime Hedefi</span>
+            <span class="text-[10px] text-[var(--text-muted)]">Kitaplık ilerleme çubuğu</span>
+          </div>
+          <div class="grid grid-cols-4 gap-2">
+            <button type="button" class="daily-goal-btn py-1.5 rounded-xl border border-[var(--card-border)] text-[11px] font-mono font-medium transition" data-goal="500">500</button>
+            <button type="button" class="daily-goal-btn py-1.5 rounded-xl border border-[var(--text-main)] bg-[var(--text-main)] text-[var(--bg-color)] text-[11px] font-mono font-semibold transition" data-goal="1000">1.000</button>
+            <button type="button" class="daily-goal-btn py-1.5 rounded-xl border border-[var(--card-border)] text-[11px] font-mono font-medium transition" data-goal="2000">2.000</button>
+            <button type="button" class="daily-goal-btn py-1.5 rounded-xl border border-[var(--card-border)] text-[11px] font-mono font-medium transition" data-goal="5000">5.000</button>
+          </div>
         </div>
 
         <!-- Color Theme -->
@@ -358,6 +405,18 @@
           </label>
         </div>
 
+        <!-- Pacer Modu (Hız Antrenmanı) -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-between">
+          <div class="pr-2">
+            <div class="text-xs font-medium text-[var(--text-main)]">Pacer Modu (Hız Antrenmanı)</div>
+            <div class="text-[11px] text-[var(--text-muted)] mt-0.5">Kesintisiz her 1 dakikada hızı +15 WPM artırarak gözünü nazikçe hızlandırır</div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input type="checkbox" id="setting-pacer-mode" class="sr-only peer">
+            <div class="w-10 h-5 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[var(--orp-color)]"></div>
+          </label>
+        </div>
+
         <!-- Duraklatıldığında Cümle Bağlamı -->
         <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-between">
           <div class="pr-2">
@@ -439,6 +498,7 @@
             <div><kbd class="px-1.5 py-0.5 rounded bg-neutral-800/50 text-[var(--text-main)] font-mono text-[10px]">Shift + ←/→</kbd> ±10 Kelime</div>
             <div><kbd class="px-1.5 py-0.5 rounded bg-neutral-800/50 text-[var(--text-main)] font-mono text-[10px]">↑ / ↓</kbd> ±25 WPM</div>
             <div><kbd class="px-1.5 py-0.5 rounded bg-neutral-800/50 text-[var(--text-main)] font-mono text-[10px]">B</kbd> Cümleyi Kaydet</div>
+            <div><kbd class="px-1.5 py-0.5 rounded bg-neutral-800/50 text-[var(--text-main)] font-mono text-[10px]">R</kbd> Cümle Başına Dön</div>
             <div><kbd class="px-1.5 py-0.5 rounded bg-neutral-800/50 text-[var(--text-main)] font-mono text-[10px]">T / F</kbd> İçindekiler / Metin</div>
           </div>
         </div>
@@ -446,11 +506,31 @@
         <!-- Privacy Card -->
         <div class="p-3.5 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 space-y-1">
           <div class="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
-            <span>🛡️ Sıfır Sunucu & Tam Gizlilik</span>
+            <span>🛡️ Sıfır Sunucu · Çevrimdışı Hazır (PWA)</span>
           </div>
           <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
             Yüklediğiniz tüm PDF ve metinler %100 yerel olarak cihaz belleğinde işlenir; hiçbir sunucuya gönderilmez.
           </p>
+          <button type="button" id="btn-install-pwa" class="hidden mt-2 w-full py-2 rounded-xl bg-[var(--text-main)] text-[var(--bg-color)] text-xs font-semibold hover:opacity-90 transition">
+            Uygulama Olarak Cihaza Kur
+          </button>
+        </div>
+
+        <!-- Library Backup (JSON Export / Import) -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-2.5">
+          <div>
+            <div class="text-xs font-medium text-[var(--text-main)]">Kitaplık Yedeği (JSON)</div>
+            <div class="text-[11px] text-[var(--text-muted)] mt-0.5">Kitaplar, ilerleme, alıntılar ve notları tek dosyayla yedekleyin veya geri yükleyin</div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="btn-export-backup" class="py-2 rounded-xl border border-[var(--card-border)] hover:border-[var(--text-muted)] text-xs font-medium text-[var(--text-main)] transition">
+              Dışa Aktar
+            </button>
+            <button type="button" id="btn-import-backup" class="py-2 rounded-xl border border-[var(--card-border)] hover:border-[var(--orp-color)] text-xs font-medium text-[var(--text-main)] transition">
+              İçe Aktar
+            </button>
+          </div>
+          <input type="file" id="input-backup-file" accept=".json,application/json" class="hidden">
         </div>
 
         <!-- Reset Button -->
@@ -602,6 +682,12 @@
 
       <!-- BOTTOM PLAYBACK CONTROLS -->
       <div id="reader-controls" class="w-full pb-8 pt-3 px-6 transition-opacity duration-300 safe-bottom">
+        <div class="flex justify-center mb-2.5">
+          <button id="btn-rewind-sentence" type="button" class="px-3 py-1 rounded-full bg-[var(--card-bg)]/80 border border-[var(--card-border)] hover:border-[var(--orp-color)] text-[10px] font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] active:scale-95 transition flex items-center gap-1.5" title="Cümle Başına Dön (R)">
+            <span>↺</span>
+            <span>Cümle Başına Dön</span>
+          </button>
+        </div>
         <div class="flex items-center justify-center gap-6">
           <button id="btn-step-back-10" class="text-xs font-mono font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] active:scale-95 transition" aria-label="10 Geri">
             -10
@@ -790,7 +876,7 @@
             <span>OKUMA HIZI</span>
             <span id="modal-wpm-value" class="text-[var(--text-main)] font-mono font-bold">450 WPM</span>
           </div>
-          <input type="range" id="modal-wpm-slider" min="100" max="1000" step="25" value="450" class="w-full">
+          <input type="range" id="modal-wpm-slider" min="100" max="1000" step="5" value="450" class="w-full">
         </div>
 
         <!-- METİN BOYUTU -->

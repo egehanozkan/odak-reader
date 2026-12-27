@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Odak">
   <meta name="theme-color" content="#121214">
   <title>Odak — Minimalist RSVP Hızlı Okuyucu</title>
 
@@ -195,7 +196,6 @@ input[type=range]::-webkit-slider-thumb:hover {
   background-color: rgba(161, 161, 170, 0.35);
   border-radius: 9999px;
 }
-}
 
 .view-container {
   transition: opacity 0.2s ease-in-out;
@@ -290,22 +290,33 @@ input[type=range]::-webkit-slider-thumb:hover {
       </header>
 
       <!-- Daily Stats & Time Saved Widget -->
-      <div id="stats-banner" class="mb-5 p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-between">
-        <div class="space-y-0.5">
-          <div class="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
-            <svg class="w-3.5 h-3.5 text-amber-500" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clip-rule="evenodd"></path></svg>
-            <span>BUGÜN OKUNAN</span>
+      <div id="stats-banner" class="mb-5 p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <div class="space-y-0.5">
+            <div class="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
+              <svg class="w-3.5 h-3.5 text-amber-500" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clip-rule="evenodd"></path></svg>
+              <span>BUGÜN OKUNAN</span>
+            </div>
+            <div class="text-base font-bold text-[var(--text-main)]">
+              <span id="stats-daily-words" class="font-mono">0</span> <span class="text-xs font-normal text-[var(--text-muted)]">kelime</span>
+            </div>
+            <p id="stats-time-saved" class="text-[11px] text-emerald-400 font-medium">
+              Geleneksel okumaya kıyasla zaman tasarrufu
+            </p>
           </div>
-          <div class="text-base font-bold text-[var(--text-main)]">
-            <span id="stats-daily-words" class="font-mono">0</span> <span class="text-xs font-normal text-[var(--text-muted)]">kelime</span>
+          <div class="shrink-0 min-w-[4.5rem] px-2.5 h-10 rounded-xl bg-neutral-800/40 border border-neutral-700/30 flex items-center justify-center text-xs font-mono font-bold text-[var(--text-main)] whitespace-nowrap">
+            <span id="stats-speed-badge">450</span>
+            <span class="text-[8px] block font-normal text-neutral-400 ml-0.5">WPM</span>
           </div>
-          <p id="stats-time-saved" class="text-[11px] text-emerald-400 font-medium">
-            Geleneksel okumaya kıyasla zaman tasarrufu
-          </p>
         </div>
-        <div class="shrink-0 min-w-[4.5rem] px-2.5 h-10 rounded-xl bg-neutral-800/40 border border-neutral-700/30 flex items-center justify-center text-xs font-mono font-bold text-[var(--text-main)] whitespace-nowrap">
-          <span id="stats-speed-badge">450</span>
-          <span class="text-[8px] block font-normal text-neutral-400 ml-0.5">WPM</span>
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+            <span>Günlük Hedef</span>
+            <span id="stats-goal-label" class="font-mono font-medium">0 / 1.000 (%0)</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-neutral-800/60 overflow-hidden">
+            <div id="stats-goal-fill" class="h-full rounded-full bg-[var(--orp-color)] transition-all duration-300" style="width: 0%;"></div>
+          </div>
         </div>
       </div>
 
@@ -327,8 +338,26 @@ input[type=range]::-webkit-slider-thumb:hover {
 
       <!-- Book List -->
       <div class="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-2">Kitaplar ve Metinler</div>
+      <div id="library-filter-bar" class="mb-3 space-y-2">
+        <div class="relative">
+          <svg class="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"></path></svg>
+          <input type="search" id="library-search-input" placeholder="Kitaplarda ara..." class="w-full pl-9 pr-8 py-2 rounded-xl bg-[var(--card-bg)] border border-[var(--card-border)] text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--text-muted)] transition placeholder:text-neutral-500">
+          <button type="button" id="btn-clear-library-search" class="hidden absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-main)]" aria-label="Aramayı Temizle">×</button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" class="library-filter-btn px-3 py-1 rounded-full text-[11px] font-medium border transition bg-[var(--text-main)] text-[var(--bg-color)] border-[var(--text-main)]" data-filter="all">Tümü</button>
+          <button type="button" class="library-filter-btn px-3 py-1 rounded-full text-[11px] font-medium border transition bg-[var(--card-bg)] text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)]" data-filter="reading">Okunuyor</button>
+          <button type="button" class="library-filter-btn px-3 py-1 rounded-full text-[11px] font-medium border transition bg-[var(--card-bg)] text-[var(--text-muted)] border-[var(--card-border)] hover:text-[var(--text-main)]" data-filter="completed">Tamamlananlar</button>
+        </div>
+      </div>
       <div id="library-list" class="space-y-3">
         <!-- Rendered by JavaScript -->
+      </div>
+      <div id="library-no-match" class="hidden py-10 text-center space-y-2">
+        <p class="text-xs text-[var(--text-muted)]">Aramanızla eşleşen metin bulunamadı.</p>
+        <button type="button" id="btn-reset-library-filter" class="px-3 py-1.5 rounded-xl bg-[var(--card-bg)] border border-[var(--card-border)] text-[11px] font-medium text-[var(--text-main)] hover:border-[var(--text-muted)] transition">
+          Filtreyi Temizle
+        </button>
       </div>
 
       <!-- Empty State -->
@@ -487,10 +516,24 @@ input[type=range]::-webkit-slider-thumb:hover {
             <span class="text-xs font-medium text-[var(--text-main)]">Okuma Hızı</span>
             <span id="settings-wpm-label" class="text-xs font-mono font-semibold text-[var(--text-main)]">450 WPM</span>
           </div>
-          <input type="range" id="settings-wpm-slider" min="100" max="1000" step="25" value="450" class="w-full">
+          <input type="range" id="settings-wpm-slider" min="100" max="1000" step="5" value="450" class="w-full">
           <button type="button" id="btn-open-calibration" class="w-full py-2 rounded-xl border border-[var(--card-border)] hover:border-[var(--orp-color)] text-[11px] font-semibold text-[var(--text-main)] transition flex items-center justify-center gap-1.5">
             <span>⚡ 1 Dakikalık Hız Kalibrasyon Testi</span>
           </button>
+        </div>
+
+        <!-- Daily Word Goal Selector -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-[var(--text-main)]">Günlük Kelime Hedefi</span>
+            <span class="text-[10px] text-[var(--text-muted)]">Kitaplık ilerleme çubuğu</span>
+          </div>
+          <div class="grid grid-cols-4 gap-2">
+            <button type="button" class="daily-goal-btn py-1.5 rounded-xl border border-[var(--card-border)] text-[11px] font-mono font-medium transition" data-goal="500">500</button>
+            <button type="button" class="daily-goal-btn py-1.5 rounded-xl border border-[var(--text-main)] bg-[var(--text-main)] text-[var(--bg-color)] text-[11px] font-mono font-semibold transition" data-goal="1000">1.000</button>
+            <button type="button" class="daily-goal-btn py-1.5 rounded-xl border border-[var(--card-border)] text-[11px] font-mono font-medium transition" data-goal="2000">2.000</button>
+            <button type="button" class="daily-goal-btn py-1.5 rounded-xl border border-[var(--card-border)] text-[11px] font-mono font-medium transition" data-goal="5000">5.000</button>
+          </div>
         </div>
 
         <!-- Color Theme -->
@@ -601,6 +644,18 @@ input[type=range]::-webkit-slider-thumb:hover {
           </label>
         </div>
 
+        <!-- Pacer Modu (Hız Antrenmanı) -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-between">
+          <div class="pr-2">
+            <div class="text-xs font-medium text-[var(--text-main)]">Pacer Modu (Hız Antrenmanı)</div>
+            <div class="text-[11px] text-[var(--text-muted)] mt-0.5">Kesintisiz her 1 dakikada hızı +15 WPM artırarak gözünü nazikçe hızlandırır</div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input type="checkbox" id="setting-pacer-mode" class="sr-only peer">
+            <div class="w-10 h-5 bg-neutral-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[var(--orp-color)]"></div>
+          </label>
+        </div>
+
         <!-- Duraklatıldığında Cümle Bağlamı -->
         <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] flex items-center justify-between">
           <div class="pr-2">
@@ -682,6 +737,7 @@ input[type=range]::-webkit-slider-thumb:hover {
             <div><kbd class="px-1.5 py-0.5 rounded bg-neutral-800/50 text-[var(--text-main)] font-mono text-[10px]">Shift + ←/→</kbd> ±10 Kelime</div>
             <div><kbd class="px-1.5 py-0.5 rounded bg-neutral-800/50 text-[var(--text-main)] font-mono text-[10px]">↑ / ↓</kbd> ±25 WPM</div>
             <div><kbd class="px-1.5 py-0.5 rounded bg-neutral-800/50 text-[var(--text-main)] font-mono text-[10px]">B</kbd> Cümleyi Kaydet</div>
+            <div><kbd class="px-1.5 py-0.5 rounded bg-neutral-800/50 text-[var(--text-main)] font-mono text-[10px]">R</kbd> Cümle Başına Dön</div>
             <div><kbd class="px-1.5 py-0.5 rounded bg-neutral-800/50 text-[var(--text-main)] font-mono text-[10px]">T / F</kbd> İçindekiler / Metin</div>
           </div>
         </div>
@@ -689,11 +745,31 @@ input[type=range]::-webkit-slider-thumb:hover {
         <!-- Privacy Card -->
         <div class="p-3.5 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 space-y-1">
           <div class="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
-            <span>🛡️ Sıfır Sunucu & Tam Gizlilik</span>
+            <span>🛡️ Sıfır Sunucu · Çevrimdışı Hazır (PWA)</span>
           </div>
           <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
             Yüklediğiniz tüm PDF ve metinler %100 yerel olarak cihaz belleğinde işlenir; hiçbir sunucuya gönderilmez.
           </p>
+          <button type="button" id="btn-install-pwa" class="hidden mt-2 w-full py-2 rounded-xl bg-[var(--text-main)] text-[var(--bg-color)] text-xs font-semibold hover:opacity-90 transition">
+            Uygulama Olarak Cihaza Kur
+          </button>
+        </div>
+
+        <!-- Library Backup (JSON Export / Import) -->
+        <div class="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-2.5">
+          <div>
+            <div class="text-xs font-medium text-[var(--text-main)]">Kitaplık Yedeği (JSON)</div>
+            <div class="text-[11px] text-[var(--text-muted)] mt-0.5">Kitaplar, ilerleme, alıntılar ve notları tek dosyayla yedekleyin veya geri yükleyin</div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="btn-export-backup" class="py-2 rounded-xl border border-[var(--card-border)] hover:border-[var(--text-muted)] text-xs font-medium text-[var(--text-main)] transition">
+              Dışa Aktar
+            </button>
+            <button type="button" id="btn-import-backup" class="py-2 rounded-xl border border-[var(--card-border)] hover:border-[var(--orp-color)] text-xs font-medium text-[var(--text-main)] transition">
+              İçe Aktar
+            </button>
+          </div>
+          <input type="file" id="input-backup-file" accept=".json,application/json" class="hidden">
         </div>
 
         <!-- Reset Button -->
@@ -845,6 +921,12 @@ input[type=range]::-webkit-slider-thumb:hover {
 
       <!-- BOTTOM PLAYBACK CONTROLS -->
       <div id="reader-controls" class="w-full pb-8 pt-3 px-6 transition-opacity duration-300 safe-bottom">
+        <div class="flex justify-center mb-2.5">
+          <button id="btn-rewind-sentence" type="button" class="px-3 py-1 rounded-full bg-[var(--card-bg)]/80 border border-[var(--card-border)] hover:border-[var(--orp-color)] text-[10px] font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] active:scale-95 transition flex items-center gap-1.5" title="Cümle Başına Dön (R)">
+            <span>↺</span>
+            <span>Cümle Başına Dön</span>
+          </button>
+        </div>
         <div class="flex items-center justify-center gap-6">
           <button id="btn-step-back-10" class="text-xs font-mono font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] active:scale-95 transition" aria-label="10 Geri">
             -10
@@ -1033,7 +1115,7 @@ input[type=range]::-webkit-slider-thumb:hover {
             <span>OKUMA HIZI</span>
             <span id="modal-wpm-value" class="text-[var(--text-main)] font-mono font-bold">450 WPM</span>
           </div>
-          <input type="range" id="modal-wpm-slider" min="100" max="1000" step="25" value="450" class="w-full">
+          <input type="range" id="modal-wpm-slider" min="100" max="1000" step="5" value="450" class="w-full">
         </div>
 
         <!-- METİN BOYUTU -->
@@ -4626,6 +4708,44 @@ function buildShareText(bookTitle, wpm, elapsedSec, inviteUrl = 'https://odak.ap
   return `Odak uygulamasıyla "${safeTitle}" metnini ${wpm} WPM hızla ${durationLabel} bitirdim! Hızlı okumayı sen de dene: ${inviteUrl}`;
 }
 
+/**
+ * Gradual Pacer speed-training helper.
+ * Increases reading speed gently by `stepDelta` WPM after each full `stepIntervalMs`
+ * of active playback, capped at `maxWpm`.
+ */
+function computePacerNextWpm({
+  currentWpm,
+  activeElapsedMs,
+  lastStepIndex = 0,
+  stepIntervalMs = 60000,
+  stepDelta = 15,
+  maxWpm = 1000
+}) {
+  const safeWpm = Math.max(100, Math.round(Number(currentWpm) || 450));
+  const safeElapsed = Math.max(0, Number(activeElapsedMs) || 0);
+  const safeLastStep = Math.max(0, Math.floor(Number(lastStepIndex) || 0));
+  const safeInterval = Math.max(1000, Number(stepIntervalMs) || 60000);
+  const safeDelta = Math.max(1, Math.round(Number(stepDelta) || 15));
+  const safeMax = Math.max(100, Math.round(Number(maxWpm) || 1000));
+
+  const targetStepIndex = Math.floor(safeElapsed / safeInterval);
+  if (targetStepIndex <= safeLastStep) {
+    return {
+      shouldBump: false,
+      nextWpm: safeWpm,
+      nextStepIndex: safeLastStep
+    };
+  }
+
+  const stepsGained = targetStepIndex - safeLastStep;
+  const nextWpm = Math.min(safeMax, safeWpm + stepsGained * safeDelta);
+  return {
+    shouldBump: nextWpm > safeWpm,
+    nextWpm,
+    nextStepIndex: targetStepIndex
+  };
+}
+
   // --- MODULE: src\storage\book-store.js ---
 /**
  * Storage & Persistence Layer
@@ -4976,6 +5096,256 @@ function removeLegacyLists() {
   } catch (e) {}
 }
 
+const BACKUP_FORMAT_VERSION = 1;
+
+function getBookReadingStatus(book) {
+  if (book && book.totalWords > 0 && (book.progressIndex || 0) >= book.totalWords - 1) {
+    return 'completed';
+  }
+  return 'reading';
+}
+
+function filterLibraryBooks(books, { query = '', status = 'all' } = {}) {
+  const list = Array.isArray(books) ? books : [];
+  const normQuery = trLower(String(query || '').trim());
+  const safeStatus = status === 'reading' || status === 'completed' ? status : 'all';
+
+  return list.filter(book => {
+    if (!book) return false;
+    if (safeStatus !== 'all' && getBookReadingStatus(book) !== safeStatus) {
+      return false;
+    }
+    if (normQuery) {
+      const normTitle = trLower(String(book.title || 'Adsız metin'));
+      if (!normTitle.includes(normQuery)) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+function computeDailyGoalProgress(wordsRead, goalWords) {
+  const safeGoal = Math.max(100, Math.round(Number(goalWords) || 1000));
+  const safeRead = Math.max(0, Math.floor(Number(wordsRead) || 0));
+  const percent = Math.min(100, Math.round((safeRead / safeGoal) * 100));
+  return {
+    wordsRead: safeRead,
+    goalWords: safeGoal,
+    percent,
+    remaining: Math.max(0, safeGoal - safeRead),
+    reached: safeRead >= safeGoal
+  };
+}
+
+function serializeLibraryBackup(books, bookmarks, prefs = {}) {
+  const sourceBooks = Array.isArray(books) ? books : [];
+  const ephemeralIds = new Set(sourceBooks.filter(b => b && b.isEphemeral).map(b => b.id));
+  const safeBooks = sourceBooks
+    .filter(b => b && !b.isEphemeral)
+    .map(b => ({ ...b, isEphemeral: false }));
+  const nonEphemeralIds = new Set(safeBooks.map(b => b.id));
+
+  const sourceBookmarks = Array.isArray(bookmarks) ? bookmarks : [];
+  const safeBookmarks = sourceBookmarks
+    .filter(bm => bm && !(ephemeralIds.has(bm.bookId) && !nonEphemeralIds.has(bm.bookId)))
+    .map(bm => ({
+      ...bm,
+      note: typeof bm.note === 'string' ? bm.note : ''
+    }));
+
+  return {
+    app: 'Odak',
+    version: BACKUP_FORMAT_VERSION,
+    exportedAt: new Date().toISOString(),
+    books: safeBooks,
+    bookmarks: safeBookmarks,
+    preferences: {
+      wpm: prefs.wpm,
+      theme: prefs.theme,
+      font: prefs.font,
+      fontSize: prefs.fontSize,
+      orpColor: prefs.orpColor,
+      dailyWordGoal: prefs.dailyWordGoal,
+      pacerMode: prefs.pacerMode,
+      rampUp: prefs.rampUp,
+      pausedContext: prefs.pausedContext,
+      eyeBreak: prefs.eyeBreak,
+      smartPdfClean: prefs.smartPdfClean,
+      dynamicLength: prefs.dynamicLength,
+      punctuationPause: prefs.punctuationPause,
+      warmTint: prefs.warmTint
+    }
+  };
+}
+
+function parseLibraryBackup(jsonText) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(jsonText || ''));
+  } catch (e) {
+    return { ok: false, error: 'Geçersiz JSON yedek dosyası.' };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.books)) {
+    return { ok: false, error: 'Yedek dosyası formatı tanınamadı.' };
+  }
+
+  const books = [];
+  parsed.books.forEach((rawBook, idx) => {
+    if (!rawBook || typeof rawBook !== 'object') return;
+    if (typeof rawBook.content !== 'string' || !rawBook.content.trim()) return;
+    const rawId = typeof rawBook.id === 'string' && rawBook.id.trim()
+      ? rawBook.id.trim()
+      : `imported-${Date.now()}-${idx}`;
+    const candidate = {
+      ...rawBook,
+      id: rawId,
+      isEphemeral: false,
+      title: typeof rawBook.title === 'string' ? rawBook.title : 'Adsız metin'
+    };
+    const cleaned = sanitizeSavedBook(candidate);
+    if (cleaned && cleaned.totalWords > 0) {
+      books.push(cleaned);
+    }
+  });
+
+  const bookmarks = [];
+  if (Array.isArray(parsed.bookmarks)) {
+    parsed.bookmarks.forEach((rawBm, idx) => {
+      if (!rawBm || typeof rawBm !== 'object') return;
+      if (typeof rawBm.sentence !== 'string' || !rawBm.sentence.trim()) return;
+      bookmarks.push({
+        id: typeof rawBm.id === 'string' && rawBm.id.trim() ? rawBm.id.trim() : `bm-imp-${Date.now()}-${idx}`,
+        bookId: typeof rawBm.bookId === 'string' ? rawBm.bookId : '',
+        bookTitle: typeof rawBm.bookTitle === 'string' ? normalizeTurkishChars(rawBm.bookTitle) : 'Metin',
+        chapterTitle: typeof rawBm.chapterTitle === 'string' ? cleanTocTitleText(rawBm.chapterTitle) : '',
+        page: Number.isFinite(rawBm.page) ? Math.max(1, Math.floor(rawBm.page)) : 1,
+        wordIndex: Number.isFinite(rawBm.wordIndex) ? Math.max(0, Math.floor(rawBm.wordIndex)) : 0,
+        sentence: rawBm.sentence.trim(),
+        note: typeof rawBm.note === 'string' ? rawBm.note.trim() : ''
+      });
+    });
+  }
+
+  const preferences = {};
+  if (parsed.preferences && typeof parsed.preferences === 'object') {
+    const p = parsed.preferences;
+    if (Number.isFinite(p.wpm)) preferences.wpm = Math.max(100, Math.min(1000, Math.round(p.wpm)));
+    if (typeof p.theme === 'string') preferences.theme = p.theme;
+    if (typeof p.font === 'string') preferences.font = p.font;
+    if (typeof p.fontSize === 'string') preferences.fontSize = p.fontSize;
+    if (typeof p.orpColor === 'string') preferences.orpColor = p.orpColor;
+    if (Number.isFinite(p.dailyWordGoal)) {
+      preferences.dailyWordGoal = Math.max(100, Math.min(50000, Math.round(p.dailyWordGoal)));
+    }
+    if (typeof p.pacerMode === 'boolean') preferences.pacerMode = p.pacerMode;
+    if (typeof p.rampUp === 'boolean') preferences.rampUp = p.rampUp;
+    if (typeof p.pausedContext === 'boolean') preferences.pausedContext = p.pausedContext;
+    if (typeof p.eyeBreak === 'boolean') preferences.eyeBreak = p.eyeBreak;
+    if (typeof p.smartPdfClean === 'boolean') preferences.smartPdfClean = p.smartPdfClean;
+    if (typeof p.dynamicLength === 'boolean') preferences.dynamicLength = p.dynamicLength;
+    if (typeof p.punctuationPause === 'boolean') preferences.punctuationPause = p.punctuationPause;
+    if (typeof p.warmTint === 'boolean') preferences.warmTint = p.warmTint;
+  }
+
+  return { ok: true, books, bookmarks, preferences };
+}
+
+function mergeLibraryBackup(currentBooks, currentBookmarks, imported) {
+  const mergedBooks = (Array.isArray(currentBooks) ? currentBooks : []).map(b => ({ ...b }));
+  const mergedBookmarks = (Array.isArray(currentBookmarks) ? currentBookmarks : []).map(bm => ({ ...bm }));
+  const impBooks = imported && Array.isArray(imported.books) ? imported.books : [];
+  const impBookmarks = imported && Array.isArray(imported.bookmarks) ? imported.bookmarks : [];
+
+  const byId = new Map(mergedBooks.map(b => [b.id, b]));
+  const usedTitles = new Set(mergedBooks.map(b => trLower(String(b.title || '').trim())));
+  const idRemap = new Map();
+
+  let addedBooks = 0;
+  let updatedBooks = 0;
+  let addedBookmarks = 0;
+
+  impBooks.forEach(imp => {
+    if (!imp || !imp.id) return;
+    const existingById = byId.get(imp.id);
+    if (existingById) {
+      const nextProgress = Math.max(existingById.progressIndex || 0, imp.progressIndex || 0);
+      const nextLastRead = Math.max(existingById.lastReadAt || 0, imp.lastReadAt || 0);
+      if (nextProgress !== (existingById.progressIndex || 0) || nextLastRead !== (existingById.lastReadAt || 0)) {
+        existingById.progressIndex = nextProgress;
+        existingById.lastReadAt = nextLastRead;
+        updatedBooks++;
+      }
+      return;
+    }
+
+    const normTitle = trLower(String(imp.title || '').trim());
+    const sameContentMatch = mergedBooks.find(
+      b => trLower(String(b.title || '').trim()) === normTitle && (b.totalWords || 0) === (imp.totalWords || 0)
+    );
+    if (sameContentMatch) {
+      idRemap.set(imp.id, sameContentMatch.id);
+      const nextProgress = Math.max(sameContentMatch.progressIndex || 0, imp.progressIndex || 0);
+      const nextLastRead = Math.max(sameContentMatch.lastReadAt || 0, imp.lastReadAt || 0);
+      if (nextProgress !== (sameContentMatch.progressIndex || 0) || nextLastRead !== (sameContentMatch.lastReadAt || 0)) {
+        sameContentMatch.progressIndex = nextProgress;
+        sameContentMatch.lastReadAt = nextLastRead;
+        updatedBooks++;
+      }
+      return;
+    }
+
+    let finalTitle = String(imp.title || 'Adsız metin').trim() || 'Adsız metin';
+    if (usedTitles.has(trLower(finalTitle))) {
+      let suffix = 1;
+      let candidate = `${finalTitle} (Yedek)`;
+      while (usedTitles.has(trLower(candidate))) {
+        suffix++;
+        candidate = `${finalTitle} (Yedek ${suffix})`;
+      }
+      finalTitle = candidate;
+    }
+    usedTitles.add(trLower(finalTitle));
+
+    const newBook = { ...imp, title: finalTitle, isEphemeral: false };
+    mergedBooks.push(newBook);
+    byId.set(newBook.id, newBook);
+    addedBooks++;
+  });
+
+  impBookmarks.forEach(rawBm => {
+    if (!rawBm || !rawBm.sentence) return;
+    const mappedBookId = idRemap.get(rawBm.bookId) || rawBm.bookId;
+    const impNote = typeof rawBm.note === 'string' ? rawBm.note.trim() : '';
+
+    const duplicate = mergedBookmarks.find(
+      bm => bm.id === rawBm.id || (bm.bookId === mappedBookId && bm.wordIndex === rawBm.wordIndex && bm.sentence === rawBm.sentence)
+    );
+    if (duplicate) {
+      if (!duplicate.note && impNote) {
+        duplicate.note = impNote;
+      }
+      return;
+    }
+
+    mergedBookmarks.push({
+      ...rawBm,
+      bookId: mappedBookId,
+      note: impNote
+    });
+    addedBookmarks++;
+  });
+
+  return {
+    books: mergedBooks,
+    bookmarks: mergedBookmarks,
+    addedBooks,
+    updatedBooks,
+    addedBookmarks
+  };
+}
+
 function createBookStore() {
   let progressSaveTimer = null;
   let pendingBooksSnapshot = null;
@@ -5127,6 +5497,17 @@ function createBookStore() {
       const storedEyeBreak = localStorage.getItem('odak_eye_break');
       if (storedEyeBreak !== null) prefs.eyeBreak = storedEyeBreak === 'true';
 
+      const storedPacerMode = localStorage.getItem('odak_pacer_mode');
+      if (storedPacerMode !== null) prefs.pacerMode = storedPacerMode === 'true';
+
+      const storedDailyGoal = localStorage.getItem('odak_daily_goal');
+      if (storedDailyGoal) {
+        const parsedGoal = parseInt(storedDailyGoal, 10);
+        if (Number.isFinite(parsedGoal) && parsedGoal >= 100) {
+          prefs.dailyWordGoal = parsedGoal;
+        }
+      }
+
       const storedDaily = localStorage.getItem('odak_stat_' + todayDateStr);
       if (storedDaily) prefs.todayWordsRead = parseInt(storedDaily, 10);
     } catch (e) {}
@@ -5147,6 +5528,8 @@ function createBookStore() {
       localStorage.setItem('odak_ramp_up', String(state.rampUp));
       localStorage.setItem('odak_paused_context', String(state.pausedContext));
       localStorage.setItem('odak_eye_break', String(state.eyeBreak));
+      localStorage.setItem('odak_pacer_mode', String(Boolean(state.pacerMode)));
+      localStorage.setItem('odak_daily_goal', String(Math.max(100, Math.round(Number(state.dailyWordGoal) || 1000))));
     } catch (e) {}
   }
 
@@ -5476,11 +5859,319 @@ function createVirtualFullTextRenderer({
   };
 }
 
+  // --- MODULE: src\ui\quote-card.js ---
+/**
+ * Client-side visual quote share card generator (HTML5 Canvas -> PNG).
+ * Zero external dependencies; works 100% offline.
+ */
+
+const QUOTE_CARD_PALETTES = {
+  slate: { bg: '#121214', card: '#1c1c20', border: '#27272a', textMain: '#f4f4f5', textMuted: '#a1a1aa' },
+  navy: { bg: '#0b1324', card: '#131f38', border: '#1e3054', textMain: '#e8f0fe', textMuted: '#8ba3c7' },
+  sage: { bg: '#151d18', card: '#1f2b23', border: '#2b3a30', textMain: '#ecf3ed', textMuted: '#879a8e' },
+  espresso: { bg: '#1a1412', card: '#261d1a', border: '#382b26', textMain: '#f5ebe6', textMuted: '#a8948a' },
+  oled: { bg: '#000000', card: '#0e0e10', border: '#1a1a1d', textMain: '#e4e4e7', textMuted: '#71717a' },
+  sepia: { bg: '#f7f1e5', card: '#ece3d2', border: '#ded0ba', textMain: '#33261d', textMuted: '#7a6655' },
+  light: { bg: '#f8fafc', card: '#ffffff', border: '#e2e8f0', textMain: '#0f172a', textMuted: '#64748b' }
+};
+
+function getQuoteCardPalette(themeName, orpColor) {
+  const palette = QUOTE_CARD_PALETTES[themeName] || QUOTE_CARD_PALETTES.slate;
+  const accent = (!orpColor || orpColor === 'monochrome' || orpColor === 'none')
+    ? palette.textMain
+    : orpColor;
+  return { ...palette, accent };
+}
+
+function wrapCardTextLines(text, maxWidth, measureFn, maxLines = 14) {
+  const safeText = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!safeText) return [];
+  const safeMaxWidth = Math.max(10, Number(maxWidth) || 700);
+  const safeMaxLines = Math.max(1, Math.floor(Number(maxLines) || 14));
+  const measure = typeof measureFn === 'function' ? measureFn : (s) => s.length * 10;
+
+  const rawWords = safeText.split(' ');
+  const lines = [];
+  let current = '';
+  let truncated = false;
+
+  const breakLongWord = (word) => {
+    const chunks = [];
+    let part = '';
+    for (let i = 0; i < word.length; i++) {
+      const candidate = part + word[i];
+      if (part && measure(candidate) > safeMaxWidth) {
+        chunks.push(part);
+        part = word[i];
+      } else {
+        part = candidate;
+      }
+    }
+    if (part) chunks.push(part);
+    return chunks;
+  };
+
+  for (let i = 0; i < rawWords.length; i++) {
+    const word = rawWords[i];
+    const candidate = current ? `${current} ${word}` : word;
+    if (measure(candidate) <= safeMaxWidth) {
+      current = candidate;
+      continue;
+    }
+
+    if (current) {
+      lines.push(current);
+      current = '';
+      if (lines.length >= safeMaxLines) {
+        truncated = true;
+        break;
+      }
+    }
+
+    if (measure(word) > safeMaxWidth) {
+      const parts = breakLongWord(word);
+      for (let p = 0; p < parts.length; p++) {
+        if (p < parts.length - 1) {
+          lines.push(parts[p]);
+          if (lines.length >= safeMaxLines) {
+            truncated = true;
+            break;
+          }
+        } else {
+          current = parts[p];
+        }
+      }
+      if (truncated) break;
+    } else {
+      current = word;
+    }
+  }
+
+  if (!truncated && current) {
+    if (lines.length >= safeMaxLines) {
+      truncated = true;
+    } else {
+      lines.push(current);
+    }
+  }
+
+  if (truncated && lines.length > 0) {
+    let last = lines[lines.length - 1].replace(/[\s,;:.…]+$/, '');
+    while (last.length > 1 && measure(`${last}…`) > safeMaxWidth) {
+      last = last.slice(0, -1);
+    }
+    lines[lines.length - 1] = `${last}…`;
+  }
+
+  return lines;
+}
+
+function drawRoundedRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function renderBookmarkCardCanvas(bm, { theme = 'slate', orpColor = '#f59e0b' } = {}) {
+  const width = 1080;
+  const height = 1350;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+
+  const ctx = canvas.getContext('2d');
+  const palette = getQuoteCardPalette(theme, orpColor);
+
+  // Outer canvas background
+  ctx.fillStyle = palette.bg;
+  ctx.fillRect(0, 0, width, height);
+
+  // Elevated card surface
+  const pad = 64;
+  const cardX = pad;
+  const cardY = pad;
+  const cardW = width - pad * 2;
+  const cardH = height - pad * 2;
+  drawRoundedRectPath(ctx, cardX, cardY, cardW, cardH, 44);
+  ctx.fillStyle = palette.card;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = palette.border;
+  ctx.stroke();
+
+  const innerX = cardX + 84;
+  const innerW = cardW - 168;
+
+  // Top Odak mark (reticle + label)
+  const logoY = cardY + 92;
+  ctx.fillStyle = palette.accent;
+  drawRoundedRectPath(ctx, innerX, logoY - 22, 6, 44, 3);
+  ctx.fill();
+  ctx.font = '700 28px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = palette.textMuted;
+  ctx.textBaseline = 'middle';
+  ctx.fillText('ODAK', innerX + 24, logoY + 1);
+
+  // Decorative opening quote mark
+  ctx.font = '700 130px "Newsreader", Georgia, serif';
+  ctx.fillStyle = palette.accent;
+  ctx.globalAlpha = 0.25;
+  ctx.textBaseline = 'top';
+  ctx.fillText('“', innerX - 10, logoY + 48);
+  ctx.globalAlpha = 1;
+
+  // Quote body (auto-sized for balance)
+  const sentence = String((bm && bm.sentence) || '').trim();
+  const note = String((bm && bm.note) || '').trim();
+  let quoteFontPx = 34;
+  let quoteLineHeight = 56;
+  let maxQuoteLines = 12;
+  if (sentence.length <= 120) {
+    quoteFontPx = 50;
+    quoteLineHeight = 76;
+    maxQuoteLines = 8;
+  } else if (sentence.length <= 220) {
+    quoteFontPx = 42;
+    quoteLineHeight = 64;
+    maxQuoteLines = 10;
+  }
+
+  ctx.font = `italic 500 ${quoteFontPx}px "Newsreader", Georgia, serif`;
+  ctx.fillStyle = palette.textMain;
+  const quoteLines = wrapCardTextLines(`“${sentence}”`, innerW, (s) => ctx.measureText(s).width, maxQuoteLines);
+
+  const footerDividerY = cardY + cardH - 180;
+  const quoteAreaTop = logoY + 150;
+  const noteBlockHeight = note ? 190 : 0;
+  const quoteAreaBottom = footerDividerY - 40 - noteBlockHeight;
+  const totalQuoteH = quoteLines.length * quoteLineHeight;
+  let textY = quoteAreaTop + Math.max(0, (quoteAreaBottom - quoteAreaTop - totalQuoteH) / 2);
+
+  quoteLines.forEach(line => {
+    ctx.fillText(line, innerX, textY);
+    textY += quoteLineHeight;
+  });
+
+  // Optional personal note callout
+  if (note) {
+    const noteY = footerDividerY - 175;
+    ctx.font = '500 28px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
+    const noteLines = wrapCardTextLines(note, innerW - 44, (s) => ctx.measureText(s).width, 3);
+    const barH = Math.max(48, noteLines.length * 40 + 18);
+    ctx.fillStyle = palette.accent;
+    drawRoundedRectPath(ctx, innerX, noteY, 6, barH, 3);
+    ctx.fill();
+
+    ctx.fillStyle = palette.textMuted;
+    let ny = noteY + 8;
+    noteLines.forEach(line => {
+      ctx.fillText(line, innerX + 26, ny);
+      ny += 40;
+    });
+  }
+
+  // Bottom hairline divider
+  ctx.strokeStyle = palette.border;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(innerX, footerDividerY);
+  ctx.lineTo(innerX + innerW, footerDividerY);
+  ctx.stroke();
+
+  // Footer left: book title + chapter + page
+  const bookTitle = String((bm && bm.bookTitle) || 'Metin');
+  const chapterPart = bm && bm.chapterTitle ? ` · ${bm.chapterTitle}` : '';
+  const pageText = bm && bm.page ? `Sayfa ${bm.page}` : '';
+
+  ctx.textBaseline = 'top';
+  ctx.font = '700 28px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = palette.textMain;
+  const maxMetaW = innerW - 240;
+  const titleLines = wrapCardTextLines(`${bookTitle}${chapterPart}`, maxMetaW, (s) => ctx.measureText(s).width, 1);
+  ctx.fillText(titleLines[0] || bookTitle, innerX, footerDividerY + 38);
+
+  if (pageText) {
+    ctx.font = '500 24px "JetBrains Mono", monospace';
+    ctx.fillStyle = palette.accent;
+    ctx.fillText(pageText, innerX, footerDividerY + 82);
+  }
+
+  // Footer right: subtle branding badge
+  ctx.textAlign = 'right';
+  ctx.font = '500 24px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = palette.textMuted;
+  ctx.fillText('Odak ile okundu', innerX + innerW, footerDividerY + 60);
+  ctx.textAlign = 'left';
+
+  return canvas;
+}
+
+function exportBookmarkCardPng(bm, options = {}) {
+  const canvas = renderBookmarkCardCanvas(bm, options);
+  const rawSlug = String((bm && bm.bookTitle) || 'alinti')
+    .toLowerCase()
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/ı/g, 'i')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32) || 'alinti';
+  const pageSlug = bm && bm.page ? `-s${bm.page}` : '';
+  const filename = `odak-alinti-${rawSlug}${pageSlug}.png`;
+
+  const triggerDownload = (href, revokeLater = false) => {
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    if (revokeLater) {
+      setTimeout(() => URL.revokeObjectURL(href), 1500);
+    }
+  };
+
+  if (typeof canvas.toBlob === 'function') {
+    canvas.toBlob((blob) => {
+      if (blob) {
+        triggerDownload(URL.createObjectURL(blob), true);
+      } else {
+        triggerDownload(canvas.toDataURL('image/png'));
+      }
+    }, 'image/png');
+    return true;
+  }
+
+  triggerDownload(canvas.toDataURL('image/png'));
+  return true;
+}
+
   // --- MODULE: src\app.js ---
 /**
  * Odak RSVP Application Orchestrator
  * Wires core engines, IndexedDB storage, and virtual full-text UI.
  */
+
+const THEME_META_COLORS = {
+  slate: '#121214',
+  navy: '#0b1324',
+  sage: '#151d18',
+  espresso: '#1a1412',
+  oled: '#000000',
+  sepia: '#f7f1e5',
+  light: '#f8fafc'
+};
 
 const THEME_RECOMMENDED_ORP = {
   slate: { color: '#f59e0b', name: 'Kehribar' },
@@ -5535,6 +6226,11 @@ const AppState = {
   rampUp: true,
   pausedContext: true,
   eyeBreak: true,
+  pacerMode: false,
+  pacerLastStepIndex: 0,
+  dailyWordGoal: 1000,
+  librarySearchQuery: '',
+  libraryFilterStatus: 'all',
   playBurstWordCount: 0,
   reticleVisible: true,
   WORDS_PER_PAGE: 250,
@@ -5565,6 +6261,11 @@ const elements = {
 
   libraryList: document.getElementById('library-list'),
   libraryEmpty: document.getElementById('library-empty'),
+  libraryFilterBar: document.getElementById('library-filter-bar'),
+  librarySearchInput: document.getElementById('library-search-input'),
+  btnClearLibrarySearch: document.getElementById('btn-clear-library-search'),
+  libraryNoMatch: document.getElementById('library-no-match'),
+  btnResetLibraryFilter: document.getElementById('btn-reset-library-filter'),
   btnQuickSample: document.getElementById('btn-quick-sample'),
   btnEmptyAdd: document.getElementById('btn-empty-add'),
 
@@ -5574,6 +6275,8 @@ const elements = {
   statsDailyWords: document.getElementById('stats-daily-words'),
   statsTimeSaved: document.getElementById('stats-time-saved'),
   statsSpeedBadge: document.getElementById('stats-speed-badge'),
+  statsGoalLabel: document.getElementById('stats-goal-label'),
+  statsGoalFill: document.getElementById('stats-goal-fill'),
   quickResumeCard: document.getElementById('quick-resume-card'),
   quickResumeLabel: document.getElementById('quick-resume-label'),
   quickResumeTitle: document.getElementById('quick-resume-title'),
@@ -5608,9 +6311,14 @@ const elements = {
   settingPunctuationPause: document.getElementById('setting-punctuation-pause'),
   settingWarmTint: document.getElementById('setting-warm-tint'),
   settingRampUp: document.getElementById('setting-ramp-up'),
+  settingPacerMode: document.getElementById('setting-pacer-mode'),
   settingPausedContext: document.getElementById('setting-paused-context'),
   settingEyeBreak: document.getElementById('setting-eye-break'),
   pausedContextSentence: document.getElementById('paused-context-sentence'),
+  btnInstallPwa: document.getElementById('btn-install-pwa'),
+  btnExportBackup: document.getElementById('btn-export-backup'),
+  btnImportBackup: document.getElementById('btn-import-backup'),
+  inputBackupFile: document.getElementById('input-backup-file'),
   btnClearData: document.getElementById('btn-clear-data'),
   resetConfirmBox: document.getElementById('reset-confirm-box'),
   btnConfirmDeleteYes: document.getElementById('btn-confirm-delete-yes'),
@@ -5663,6 +6371,7 @@ const elements = {
   btnPlayToggle: document.getElementById('btn-play-toggle'),
   iconPlay: document.getElementById('icon-play'),
   iconPause: document.getElementById('icon-pause'),
+  btnRewindSentence: document.getElementById('btn-rewind-sentence'),
   btnStepBack10: document.getElementById('btn-step-back-10'),
   btnStepBack1: document.getElementById('btn-step-back-1'),
   btnStepFwd1: document.getElementById('btn-step-fwd-1'),
@@ -5708,6 +6417,7 @@ const elements = {
   modalWpmValue: document.getElementById('modal-wpm-value')
 };
 
+let deferredInstallPrompt = null;
 let toastTimeout = null;
 function showToast(msg, icon = 'ℹ️', duration = 3000) {
   if (!elements.appToast) return;
@@ -5736,6 +6446,18 @@ function updateStatsBanner() {
   elements.statsDailyWords.textContent = AppState.todayWordsRead.toLocaleString('tr-TR');
   elements.statsSpeedBadge.textContent = AppState.wpm;
 
+  const goalStats = computeDailyGoalProgress(AppState.todayWordsRead, AppState.dailyWordGoal);
+  if (elements.statsGoalLabel) {
+    elements.statsGoalLabel.textContent = goalStats.reached
+      ? `${goalStats.wordsRead.toLocaleString('tr-TR')} / ${goalStats.goalWords.toLocaleString('tr-TR')} (%100 ✓)`
+      : `${goalStats.wordsRead.toLocaleString('tr-TR')} / ${goalStats.goalWords.toLocaleString('tr-TR')} (%${goalStats.percent})`;
+  }
+  if (elements.statsGoalFill) {
+    elements.statsGoalFill.style.width = `${goalStats.percent}%`;
+    elements.statsGoalFill.classList.toggle('bg-emerald-400', goalStats.reached);
+    elements.statsGoalFill.classList.toggle('bg-[var(--orp-color)]', !goalStats.reached);
+  }
+
   const words = AppState.todayWordsRead;
   if (words === 0) {
     elements.statsTimeSaved.textContent = `Bugün henüz okuma yapmadınız · Hedef: ${AppState.wpm} WPM`;
@@ -5751,6 +6473,23 @@ function updateStatsBanner() {
   } else {
     elements.statsTimeSaved.textContent = `Bugün ${words.toLocaleString('tr-TR')} kelime okudunuz (${multiplier}x tempo)`;
   }
+}
+
+function setDailyWordGoal(goalValue) {
+  const safeGoal = Math.max(100, Math.min(50000, Math.round(Number(goalValue) || 1000)));
+  AppState.dailyWordGoal = safeGoal;
+  document.querySelectorAll('.daily-goal-btn').forEach(btn => {
+    const btnGoal = parseInt(btn.dataset.goal, 10);
+    if (btnGoal === safeGoal) {
+      btn.classList.add('border-[var(--text-main)]', 'bg-[var(--text-main)]', 'text-[var(--bg-color)]', 'font-semibold');
+      btn.classList.remove('border-[var(--card-border)]', 'font-medium');
+    } else {
+      btn.classList.remove('border-[var(--text-main)]', 'bg-[var(--text-main)]', 'text-[var(--bg-color)]', 'font-semibold');
+      btn.classList.add('border-[var(--card-border)]', 'font-medium');
+    }
+  });
+  updateStatsBanner();
+  bookStore.savePreferencesSnapshot(AppState);
 }
 
 function updateOrpRecommendationUI() {
@@ -5771,6 +6510,10 @@ function updateOrpRecommendationUI() {
 function applyTheme(themeName) {
   AppState.theme = themeName;
   document.body.className = `theme-${themeName} min-h-screen flex flex-col items-center justify-start overflow-x-hidden antialiased`;
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeMeta && THEME_META_COLORS[themeName]) {
+    themeMeta.setAttribute('content', THEME_META_COLORS[themeName]);
+  }
 
   document.querySelectorAll('.theme-choice-btn').forEach(btn => {
     if (btn.dataset.theme === themeName) {
@@ -5850,8 +6593,11 @@ function applyWarmTint(enable) {
   bookStore.savePreferencesSnapshot(AppState);
 }
 
-function setWpm(newWpm) {
+function setWpm(newWpm, fromPacer = false) {
   AppState.wpm = Math.max(100, Math.min(1000, newWpm));
+  if (!fromPacer) {
+    AppState.pacerLastStepIndex = Math.floor(activeReadingTimer.getElapsedMs() / 60000);
+  }
   elements.settingsWpmSlider.value = AppState.wpm;
   elements.settingsWpmLabel.textContent = `${AppState.wpm} WPM`;
   elements.modalWpmSlider.value = AppState.wpm;
@@ -5906,11 +6652,27 @@ function renderLibrary() {
     elements.libraryEmpty.classList.remove('hidden');
     elements.libraryList.classList.add('hidden');
     elements.quickResumeCard.classList.add('hidden');
+    if (elements.libraryFilterBar) elements.libraryFilterBar.classList.add('hidden');
+    if (elements.libraryNoMatch) elements.libraryNoMatch.classList.add('hidden');
     return;
   }
 
   elements.libraryEmpty.classList.add('hidden');
-  elements.libraryList.classList.remove('hidden');
+  if (elements.libraryFilterBar) elements.libraryFilterBar.classList.remove('hidden');
+
+  document.querySelectorAll('.library-filter-btn').forEach(btn => {
+    const isActive = btn.dataset.filter === AppState.libraryFilterStatus;
+    if (isActive) {
+      btn.classList.add('bg-[var(--text-main)]', 'text-[var(--bg-color)]', 'border-[var(--text-main)]');
+      btn.classList.remove('bg-[var(--card-bg)]', 'text-[var(--text-muted)]', 'border-[var(--card-border)]');
+    } else {
+      btn.classList.remove('bg-[var(--text-main)]', 'text-[var(--bg-color)]', 'border-[var(--text-main)]');
+      btn.classList.add('bg-[var(--card-bg)]', 'text-[var(--text-muted)]', 'border-[var(--card-border)]');
+    }
+  });
+  if (elements.btnClearLibrarySearch) {
+    elements.btnClearLibrarySearch.classList.toggle('hidden', !AppState.librarySearchQuery);
+  }
 
   const lastActiveBook = findLastReadBook(AppState.books);
   if (lastActiveBook && lastActiveBook.totalWords > 0) {
@@ -5929,7 +6691,21 @@ function renderLibrary() {
     elements.quickResumeCard.classList.add('hidden');
   }
 
-  AppState.books.forEach(book => {
+  const filteredBooks = filterLibraryBooks(AppState.books, {
+    query: AppState.librarySearchQuery,
+    status: AppState.libraryFilterStatus
+  });
+
+  if (filteredBooks.length === 0) {
+    elements.libraryList.classList.add('hidden');
+    if (elements.libraryNoMatch) elements.libraryNoMatch.classList.remove('hidden');
+    return;
+  }
+
+  if (elements.libraryNoMatch) elements.libraryNoMatch.classList.add('hidden');
+  elements.libraryList.classList.remove('hidden');
+
+  filteredBooks.forEach(book => {
     const percent = book.totalWords > 0
       ? Math.min(100, Math.round((book.progressIndex / book.totalWords) * 100))
       : 0;
@@ -6081,6 +6857,7 @@ function renderBookmarks() {
   elements.bookmarksList.classList.remove('hidden');
 
   AppState.bookmarks.forEach(bm => {
+    const noteText = typeof bm.note === 'string' ? bm.note.trim() : '';
     const card = document.createElement('div');
     card.className = 'p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-2.5';
     card.innerHTML = `
@@ -6091,20 +6868,63 @@ function renderBookmarks() {
       <p class="text-xs text-[var(--text-main)] font-serif-mode italic leading-relaxed">
         “${escapeHtml(bm.sentence)}”
       </p>
-      <div class="flex items-center justify-between pt-1">
-        <button class="btn-bm-jump px-3 py-1 rounded-lg bg-[var(--text-main)] text-[var(--bg-color)] text-[10px] font-semibold hover:opacity-90 transition">
+      ${noteText ? `<div class="bm-note-display pl-2.5 py-1 border-l-2 border-[var(--orp-color)] text-[11px] text-[var(--text-muted)] leading-snug whitespace-pre-wrap">${escapeHtml(noteText)}</div>` : ''}
+      <div class="bm-note-editor hidden space-y-1.5 pt-1">
+        <textarea rows="2" maxlength="400" class="bm-note-input w-full px-2.5 py-1.5 rounded-xl bg-[var(--bg-color)] border border-[var(--card-border)] focus:border-[var(--orp-color)] text-[11px] text-[var(--text-main)] focus:outline-none resize-none placeholder:text-neutral-500" placeholder="Bu alıntıyla ilgili kısa notunuz..."></textarea>
+        <div class="flex justify-end gap-1.5">
+          <button type="button" class="btn-bm-note-cancel px-2.5 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)]">İptal</button>
+          <button type="button" class="btn-bm-note-save px-2.5 py-1 rounded-lg bg-[var(--orp-color)] text-black text-[10px] font-semibold">Kaydet</button>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <button type="button" class="btn-bm-jump px-3 py-1 rounded-lg bg-[var(--text-main)] text-[var(--bg-color)] text-[10px] font-semibold hover:opacity-90 transition">
           Buradan Oku
         </button>
-        <div class="flex items-center gap-2">
-          <button class="btn-bm-copy px-2.5 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-main)] transition">
+        <div class="flex items-center gap-1.5">
+          <button type="button" class="btn-bm-note px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-main)] transition">
+            ${noteText ? 'Notu Düzenle' : 'Not Ekle'}
+          </button>
+          <button type="button" class="btn-bm-card px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)] hover:text-[var(--orp-color)] transition" title="Görsel Kart Olarak İndir (PNG)">
+            Kart
+          </button>
+          <button type="button" class="btn-bm-copy px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-main)] transition">
             Kopyala
           </button>
-          <button class="btn-bm-del p-1 text-neutral-500 hover:text-red-400 transition" title="Sil">
+          <button type="button" class="btn-bm-del p-1 text-neutral-500 hover:text-red-400 transition" title="Sil">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
           </button>
         </div>
       </div>
     `;
+
+    const noteEditor = card.querySelector('.bm-note-editor');
+    const noteInput = card.querySelector('.bm-note-input');
+    const noteSaveBtn = card.querySelector('.btn-bm-note-save');
+    const noteCancelBtn = card.querySelector('.btn-bm-note-cancel');
+
+    card.querySelector('.btn-bm-note').addEventListener('click', () => {
+      noteEditor.classList.toggle('hidden');
+      if (!noteEditor.classList.contains('hidden')) {
+        noteInput.value = bm.note || '';
+        noteInput.focus();
+      }
+    });
+
+    noteCancelBtn.addEventListener('click', () => {
+      noteEditor.classList.add('hidden');
+    });
+
+    noteSaveBtn.addEventListener('click', () => {
+      bm.note = (noteInput.value || '').trim();
+      void bookStore.persistBookmarksNow(AppState.bookmarks);
+      renderBookmarks();
+      showToast(bm.note ? 'Not kaydedildi' : 'Not temizlendi', '📝', 1800);
+    });
+
+    card.querySelector('.btn-bm-card').addEventListener('click', () => {
+      exportBookmarkCardPng(bm, { theme: AppState.theme, orpColor: AppState.orpColor });
+      showToast('Görsel alıntı kartı indirildi', '🖼️', 2200);
+    });
 
     card.querySelector('.btn-bm-jump').addEventListener('click', () => {
       const targetBook = AppState.books.find(b => b.id === bm.bookId);
@@ -6116,7 +6936,8 @@ function renderBookmarks() {
     });
 
     card.querySelector('.btn-bm-copy').addEventListener('click', () => {
-      const copyStr = `“${bm.sentence}” — ${bm.bookTitle} (Sayfa ${bm.page})`;
+      const baseCopy = `“${bm.sentence}” — ${bm.bookTitle} (Sayfa ${bm.page})`;
+      const copyStr = bm.note ? `${baseCopy}\nNot: ${bm.note}` : baseCopy;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(copyStr);
       }
@@ -6449,6 +7270,7 @@ function openReader(book, targetWordIndex = null, autoStart = false, triggerCoun
   AppState.words = getBookWords(book);
   AppState.quoteFlags = computeQuoteFlags(AppState.words);
   AppState.sessionWordsCount = 0;
+  AppState.pacerLastStepIndex = 0;
   activeReadingTimer.reset();
 
   if (targetWordIndex !== null) {
@@ -6674,6 +7496,19 @@ function scheduleNextWord() {
     recordWordRead();
     AppState.playBurstWordCount = (AppState.playBurstWordCount || 0) + 1;
 
+    if (AppState.pacerMode) {
+      const pacerRes = computePacerNextWpm({
+        currentWpm: AppState.wpm,
+        activeElapsedMs: activeReadingTimer.getElapsedMs(),
+        lastStepIndex: AppState.pacerLastStepIndex
+      });
+      AppState.pacerLastStepIndex = pacerRes.nextStepIndex;
+      if (pacerRes.shouldBump) {
+        setWpm(pacerRes.nextWpm, true);
+        showToast(`Pacer: ${pacerRes.nextWpm} WPM`, '⚡', 1800);
+      }
+    }
+
     if (AppState.eyeBreak && AppState.sessionWordsCount > 0 && AppState.sessionWordsCount % 1500 === 0 && !isLastWordOfBook) {
       pauseReading('👁️ Göz Dinlendirme Molası · Devam için dokunun');
       return;
@@ -6739,6 +7574,74 @@ function stepWords(delta) {
   pauseReading();
   AppState.currentIndex = Math.max(0, Math.min(AppState.words.length - 1, AppState.currentIndex + delta));
   updateReaderDisplay();
+}
+
+function rewindToSentenceStart() {
+  if (!AppState.words || AppState.words.length === 0) return;
+  const chapters = (AppState.activeBook && AppState.activeBook.chapters) ? AppState.activeBook.chapters : [];
+  hideChapterHeadingOnStage();
+  pauseReading();
+
+  let targetIdx = findSentenceStartIndex(AppState.words, AppState.currentIndex, chapters);
+  if (targetIdx === AppState.currentIndex && AppState.currentIndex > 0) {
+    targetIdx = findSentenceStartIndex(AppState.words, AppState.currentIndex - 1, chapters);
+  }
+  AppState.currentIndex = Math.max(0, Math.min(AppState.words.length - 1, targetIdx));
+  updateReaderDisplay();
+  showToast('Cümle başına dönüldü', '↺', 1400);
+}
+
+function exportLibraryBackupFile() {
+  const payload = serializeLibraryBackup(AppState.books, AppState.bookmarks, AppState);
+  const jsonText = JSON.stringify(payload, null, 2);
+  const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `odak-yedek-${getLocalDateStr()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  showToast('Kitaplık yedeği indirildi', '💾', 2400);
+}
+
+async function handleImportBackupFile(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = parseLibraryBackup(text);
+    if (!parsed.ok) {
+      showToast(parsed.error || 'Yedek okunamadı.', '⚠️', 3500);
+      return;
+    }
+
+    const merged = mergeLibraryBackup(AppState.books, AppState.bookmarks, parsed);
+    AppState.books = merged.books;
+    AppState.bookmarks = merged.bookmarks;
+    await Promise.all([
+      bookStore.persistBooksNow(AppState.books),
+      bookStore.persistBookmarksNow(AppState.bookmarks)
+    ]);
+
+    if (parsed.preferences && Number.isFinite(parsed.preferences.dailyWordGoal)) {
+      setDailyWordGoal(parsed.preferences.dailyWordGoal);
+    }
+
+    renderLibrary();
+    renderBookmarks();
+    showToast(
+      `Yedek yüklendi: +${merged.addedBooks} kitap, +${merged.addedBookmarks} alıntı`,
+      '✅',
+      3500
+    );
+  } catch (err) {
+    showToast('Yedek dosyası içe aktarılamadı.', '⚠️', 3500);
+  } finally {
+    if (elements.inputBackupFile) {
+      elements.inputBackupFile.value = '';
+    }
+  }
 }
 
 function openTocModal() {
@@ -7141,6 +8044,38 @@ function initEventListeners() {
   elements.tabSettings.addEventListener('click', () => switchTab('settings'));
 
   elements.btnEmptyAdd.addEventListener('click', () => switchTab('add'));
+
+  if (elements.librarySearchInput) {
+    elements.librarySearchInput.addEventListener('input', (e) => {
+      AppState.librarySearchQuery = e.target.value || '';
+      renderLibrary();
+    });
+  }
+  if (elements.btnClearLibrarySearch) {
+    elements.btnClearLibrarySearch.addEventListener('click', () => {
+      AppState.librarySearchQuery = '';
+      if (elements.librarySearchInput) {
+        elements.librarySearchInput.value = '';
+        elements.librarySearchInput.focus();
+      }
+      renderLibrary();
+    });
+  }
+  document.querySelectorAll('.library-filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      AppState.libraryFilterStatus = btn.dataset.filter || 'all';
+      renderLibrary();
+    });
+  });
+  if (elements.btnResetLibraryFilter) {
+    elements.btnResetLibraryFilter.addEventListener('click', () => {
+      AppState.librarySearchQuery = '';
+      AppState.libraryFilterStatus = 'all';
+      if (elements.librarySearchInput) elements.librarySearchInput.value = '';
+      renderLibrary();
+    });
+  }
+
   elements.btnQuickSample.addEventListener('click', () => {
     const sampleCopy = JSON.parse(JSON.stringify(INITIAL_SAMPLE_TEXTS[0]));
     if (AppState.books.some(b => b.id === sampleCopy.id)) {
@@ -7376,6 +8311,12 @@ function initEventListeners() {
   }
   elements.readerStage.addEventListener('click', togglePlay);
 
+  if (elements.btnRewindSentence) {
+    elements.btnRewindSentence.addEventListener('click', (e) => {
+      e.stopPropagation();
+      rewindToSentenceStart();
+    });
+  }
   elements.btnStepBack10.addEventListener('click', (e) => { e.stopPropagation(); stepWords(-10); });
   elements.btnStepBack1.addEventListener('click', (e) => { e.stopPropagation(); stepWords(-1); });
   elements.btnStepFwd1.addEventListener('click', (e) => { e.stopPropagation(); stepWords(1); });
@@ -7410,6 +8351,53 @@ function initEventListeners() {
     elements.settingRampUp.addEventListener('change', (e) => {
       AppState.rampUp = e.target.checked;
       bookStore.savePreferencesSnapshot(AppState);
+    });
+  }
+  if (elements.settingPacerMode) {
+    elements.settingPacerMode.addEventListener('change', (e) => {
+      AppState.pacerMode = e.target.checked;
+      AppState.pacerLastStepIndex = Math.floor(activeReadingTimer.getElapsedMs() / 60000);
+      bookStore.savePreferencesSnapshot(AppState);
+    });
+  }
+  document.querySelectorAll('.daily-goal-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      setDailyWordGoal(parseInt(btn.dataset.goal, 10));
+    });
+  });
+  if (elements.btnExportBackup) {
+    elements.btnExportBackup.addEventListener('click', exportLibraryBackupFile);
+  }
+  if (elements.btnImportBackup && elements.inputBackupFile) {
+    elements.btnImportBackup.addEventListener('click', () => elements.inputBackupFile.click());
+    elements.inputBackupFile.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      void handleImportBackupFile(file);
+    });
+  }
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (elements.btnInstallPwa) {
+      elements.btnInstallPwa.classList.remove('hidden');
+    }
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    if (elements.btnInstallPwa) {
+      elements.btnInstallPwa.classList.add('hidden');
+    }
+    showToast('Odak cihaza kuruldu!', '📲', 2600);
+  });
+  if (elements.btnInstallPwa) {
+    elements.btnInstallPwa.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      try {
+        await deferredInstallPrompt.userChoice;
+      } catch (e) {}
+      deferredInstallPrompt = null;
+      elements.btnInstallPwa.classList.add('hidden');
     });
   }
   if (elements.settingPausedContext) {
@@ -7497,6 +8485,7 @@ function initEventListeners() {
     elements.completionModal.classList.add('hidden');
     AppState.currentIndex = 0;
     AppState.sessionWordsCount = 0;
+    AppState.pacerLastStepIndex = 0;
     activeReadingTimer.reset();
     hideChapterHeadingOnStage();
     pauseReading();
@@ -7570,6 +8559,9 @@ function initEventListeners() {
     } else if (e.code === 'KeyB') {
       e.preventDefault();
       saveCurrentSentenceAsBookmark();
+    } else if (e.code === 'KeyR') {
+      e.preventDefault();
+      rewindToSentenceStart();
     } else if (e.code === 'KeyT') {
       e.preventDefault();
       if (!elements.tocModal.classList.contains('hidden')) {
@@ -7619,11 +8611,19 @@ async function initApp() {
   elements.settingDynamicLength.checked = AppState.dynamicLength;
   elements.settingPunctuationPause.checked = AppState.punctuationPause;
   if (elements.settingRampUp) elements.settingRampUp.checked = AppState.rampUp;
+  if (elements.settingPacerMode) elements.settingPacerMode.checked = Boolean(AppState.pacerMode);
   if (elements.settingPausedContext) elements.settingPausedContext.checked = AppState.pausedContext;
   if (elements.settingEyeBreak) elements.settingEyeBreak.checked = AppState.eyeBreak;
+  setDailyWordGoal(AppState.dailyWordGoal);
 
   initEventListeners();
   renderLibrary();
+  if (
+    'serviceWorker' in navigator &&
+    (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+  ) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
   if (loaded.loadFailed) {
     showToast('Kayıtlı kitaplık şu anda okunamıyor. Kayıtlarınız silinmedi, lütfen sayfayı yenileyin.', '⚠️', 10000);
   }

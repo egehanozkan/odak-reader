@@ -18,6 +18,12 @@
   - Seçili temaya göre önerilen (`★`) odak harfi renkleri, odak rengini tamamen kapatma seçeneği ve sıcak gece filtresi.
   - 1 dakikalık Hız Kalibrasyonu mini oynatıcısı, `100–1000 WPM` hız ayarı ve masaüstü klavye kısayolları.
 - **Kalıcı Depolama & Gizlilik:** Kitaplar, okuma ilerlemesi ve kaydedilen alıntılar tarayıcının `IndexedDB` (`OdakReaderDB`) veritabanında saklanır. Hassas belgeler için yalnızca RAM'de tutulan **Gizli Belge Modu (`🔒`)** bulunur.
+- **v1.1 Yenilikleri:**
+  - **Çevrimdışı PWA Desteği:** `manifest.json`, PNG/SVG uygulama ikonları ve `sw.js` Service Worker önbelleklemesi sayesinde telefon/bilgisayar ana ekranına kurulup internetsiz çalışır.
+  - **Kitaplık Yedeği (JSON):** Gizli belgeler hariç tüm kitaplar, ilerleme, alıntılar, notlar ve tercihleri tek JSON dosyasıyla dışa/içe aktarma ve çakışma korumalı birleştirme.
+  - **Pacer Modu & Cümle Başına Dön:** İsteğe bağlı hız antrenmanı (kesintisiz her 1 dakikada `+15 WPM`, maks. `1000 WPM`) ve tek dokunuşla (`R` kısayolu veya buton) cümle başına dönüş.
+  - **Kitaplık Arama, Durum Filtresi & Günlük Hedef:** Türkçe uyumlu başlık araması, `Tümü / Okunuyor / Tamamlananlar` filtreleri ve ayarlanabilir günlük kelime hedefi çubuğu (`500 / 1.000 / 2.000 / 5.000`).
+  - **Alıntı Notları & PNG Paylaşım Kartı:** Kaydedilen cümlelere kişisel not ekleme ve aktif temayla istemci tarafında `<canvas>` üzerinden PNG alıntı kartı indirme.
 
 ---
 
@@ -27,6 +33,10 @@
 Reader/
 ├── index.html                  # Ana modüler uygulama arayüzü
 ├── styles.css                  # Tema değişkenleri, ORP düzeni ve özel stiller
+├── manifest.json               # PWA uygulama bildirimi
+├── sw.js                       # Çevrimdışı Service Worker önbellekleme katmanı
+├── icon.svg                    # Vektörel uygulama ikonu
+├── icons/                      # PWA PNG ikonları (192x192, 512x512)
 ├── Reader_1.0.html             # Tek dosya halinde derlenmiş taşınabilir sürüm
 ├── src/
 │   ├── app.js                  # Uygulama akışı, olay yönetimi ve okuma döngüsü
@@ -34,15 +44,17 @@ Reader/
 │   │   ├── turkish-text.js     # Türkçe normalizasyon, hece onarımı ve tokenizasyon
 │   │   ├── toc-detector.js     # İçindekiler (TOC) ve Önsöz algılama kuralları
 │   │   ├── pdf-extractor.js    # PDF, DOCX, EPUB, TXT ayrıştırıcı ve sayfa temizleyici
-│   │   └── rsvp-engine.js      # ORP hesabı, zamanlama eğrisi ve bölüm navigasyonu
+│   │   └── rsvp-engine.js      # ORP hesabı, Pacer, zamanlama eğrisi ve navigasyon
 │   ├── storage/
-│   │   └── book-store.js       # IndexedDB kalıcılık katmanı ve örnek metinler
+│   │   └── book-store.js       # IndexedDB kalıcılık, filtreleme ve JSON yedekleme katmanı
 │   └── ui/
-│       └── fulltext-virtual.js # 600 kelimelik sanal tam-metin oluşturucu
+│       ├── fulltext-virtual.js # 600 kelimelik sanal tam-metin oluşturucu
+│       └── quote-card.js       # İstemci tarafı PNG alıntı kartı oluşturucu
 ├── tests/
 │   ├── test-runner.html        # Tarayıcı tabanlı otomatik test arayüzü
-│   ├── suite.js                # 2.004 doğrulama testi (7 kategori)
-│   └── storage-suite.js        # 41 kitaplık kayıt testi (IndexedDB hataları, açık sekmeler)
+│   ├── suite.js                # 2.156 doğrulama testi (10 kategori)
+│   ├── storage-suite.js        # 46 kitaplık kayıt ve tercih testi
+│   └── fulltext-suite.js       # 2 sanal tam-metin pencere testi
 └── scripts/
     └── build-singlefile.ps1    # Modüler kodu tek HTML dosyasına derleyen PowerShell betiği
 ```
@@ -64,7 +76,7 @@ python -m http.server 8080
 
 Ardından tarayıcıdan:
 - Uygulama için: `http://localhost:8080/index.html`
-- Otomatik test paketi (2.045 test) için: `http://localhost:8080/tests/test-runner.html`
+- Otomatik test paketi (2.204 test) için: `http://localhost:8080/tests/test-runner.html`
 
 Modüler dosyalarda (`src/`, `index.html`, `styles.css`) değişiklik yaptıktan sonra tek dosya sürümünü güncellemek için:
 

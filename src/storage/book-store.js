@@ -356,6 +356,256 @@ function removeLegacyLists() {
   } catch (e) {}
 }
 
+export const BACKUP_FORMAT_VERSION = 1;
+
+export function getBookReadingStatus(book) {
+  if (book && book.totalWords > 0 && (book.progressIndex || 0) >= book.totalWords - 1) {
+    return 'completed';
+  }
+  return 'reading';
+}
+
+export function filterLibraryBooks(books, { query = '', status = 'all' } = {}) {
+  const list = Array.isArray(books) ? books : [];
+  const normQuery = trLower(String(query || '').trim());
+  const safeStatus = status === 'reading' || status === 'completed' ? status : 'all';
+
+  return list.filter(book => {
+    if (!book) return false;
+    if (safeStatus !== 'all' && getBookReadingStatus(book) !== safeStatus) {
+      return false;
+    }
+    if (normQuery) {
+      const normTitle = trLower(String(book.title || 'Adsız metin'));
+      if (!normTitle.includes(normQuery)) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+export function computeDailyGoalProgress(wordsRead, goalWords) {
+  const safeGoal = Math.max(100, Math.round(Number(goalWords) || 1000));
+  const safeRead = Math.max(0, Math.floor(Number(wordsRead) || 0));
+  const percent = Math.min(100, Math.round((safeRead / safeGoal) * 100));
+  return {
+    wordsRead: safeRead,
+    goalWords: safeGoal,
+    percent,
+    remaining: Math.max(0, safeGoal - safeRead),
+    reached: safeRead >= safeGoal
+  };
+}
+
+export function serializeLibraryBackup(books, bookmarks, prefs = {}) {
+  const sourceBooks = Array.isArray(books) ? books : [];
+  const ephemeralIds = new Set(sourceBooks.filter(b => b && b.isEphemeral).map(b => b.id));
+  const safeBooks = sourceBooks
+    .filter(b => b && !b.isEphemeral)
+    .map(b => ({ ...b, isEphemeral: false }));
+  const nonEphemeralIds = new Set(safeBooks.map(b => b.id));
+
+  const sourceBookmarks = Array.isArray(bookmarks) ? bookmarks : [];
+  const safeBookmarks = sourceBookmarks
+    .filter(bm => bm && !(ephemeralIds.has(bm.bookId) && !nonEphemeralIds.has(bm.bookId)))
+    .map(bm => ({
+      ...bm,
+      note: typeof bm.note === 'string' ? bm.note : ''
+    }));
+
+  return {
+    app: 'Odak',
+    version: BACKUP_FORMAT_VERSION,
+    exportedAt: new Date().toISOString(),
+    books: safeBooks,
+    bookmarks: safeBookmarks,
+    preferences: {
+      wpm: prefs.wpm,
+      theme: prefs.theme,
+      font: prefs.font,
+      fontSize: prefs.fontSize,
+      orpColor: prefs.orpColor,
+      dailyWordGoal: prefs.dailyWordGoal,
+      pacerMode: prefs.pacerMode,
+      rampUp: prefs.rampUp,
+      pausedContext: prefs.pausedContext,
+      eyeBreak: prefs.eyeBreak,
+      smartPdfClean: prefs.smartPdfClean,
+      dynamicLength: prefs.dynamicLength,
+      punctuationPause: prefs.punctuationPause,
+      warmTint: prefs.warmTint
+    }
+  };
+}
+
+export function parseLibraryBackup(jsonText) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(jsonText || ''));
+  } catch (e) {
+    return { ok: false, error: 'Geçersiz JSON yedek dosyası.' };
+  }
+
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.books)) {
+    return { ok: false, error: 'Yedek dosyası formatı tanınamadı.' };
+  }
+
+  const books = [];
+  parsed.books.forEach((rawBook, idx) => {
+    if (!rawBook || typeof rawBook !== 'object') return;
+    if (typeof rawBook.content !== 'string' || !rawBook.content.trim()) return;
+    const rawId = typeof rawBook.id === 'string' && rawBook.id.trim()
+      ? rawBook.id.trim()
+      : `imported-${Date.now()}-${idx}`;
+    const candidate = {
+      ...rawBook,
+      id: rawId,
+      isEphemeral: false,
+      title: typeof rawBook.title === 'string' ? rawBook.title : 'Adsız metin'
+    };
+    const cleaned = sanitizeSavedBook(candidate);
+    if (cleaned && cleaned.totalWords > 0) {
+      books.push(cleaned);
+    }
+  });
+
+  const bookmarks = [];
+  if (Array.isArray(parsed.bookmarks)) {
+    parsed.bookmarks.forEach((rawBm, idx) => {
+      if (!rawBm || typeof rawBm !== 'object') return;
+      if (typeof rawBm.sentence !== 'string' || !rawBm.sentence.trim()) return;
+      bookmarks.push({
+        id: typeof rawBm.id === 'string' && rawBm.id.trim() ? rawBm.id.trim() : `bm-imp-${Date.now()}-${idx}`,
+        bookId: typeof rawBm.bookId === 'string' ? rawBm.bookId : '',
+        bookTitle: typeof rawBm.bookTitle === 'string' ? normalizeTurkishChars(rawBm.bookTitle) : 'Metin',
+        chapterTitle: typeof rawBm.chapterTitle === 'string' ? cleanTocTitleText(rawBm.chapterTitle) : '',
+        page: Number.isFinite(rawBm.page) ? Math.max(1, Math.floor(rawBm.page)) : 1,
+        wordIndex: Number.isFinite(rawBm.wordIndex) ? Math.max(0, Math.floor(rawBm.wordIndex)) : 0,
+        sentence: rawBm.sentence.trim(),
+        note: typeof rawBm.note === 'string' ? rawBm.note.trim() : ''
+      });
+    });
+  }
+
+  const preferences = {};
+  if (parsed.preferences && typeof parsed.preferences === 'object') {
+    const p = parsed.preferences;
+    if (Number.isFinite(p.wpm)) preferences.wpm = Math.max(100, Math.min(1000, Math.round(p.wpm)));
+    if (typeof p.theme === 'string') preferences.theme = p.theme;
+    if (typeof p.font === 'string') preferences.font = p.font;
+    if (typeof p.fontSize === 'string') preferences.fontSize = p.fontSize;
+    if (typeof p.orpColor === 'string') preferences.orpColor = p.orpColor;
+    if (Number.isFinite(p.dailyWordGoal)) {
+      preferences.dailyWordGoal = Math.max(100, Math.min(50000, Math.round(p.dailyWordGoal)));
+    }
+    if (typeof p.pacerMode === 'boolean') preferences.pacerMode = p.pacerMode;
+    if (typeof p.rampUp === 'boolean') preferences.rampUp = p.rampUp;
+    if (typeof p.pausedContext === 'boolean') preferences.pausedContext = p.pausedContext;
+    if (typeof p.eyeBreak === 'boolean') preferences.eyeBreak = p.eyeBreak;
+    if (typeof p.smartPdfClean === 'boolean') preferences.smartPdfClean = p.smartPdfClean;
+    if (typeof p.dynamicLength === 'boolean') preferences.dynamicLength = p.dynamicLength;
+    if (typeof p.punctuationPause === 'boolean') preferences.punctuationPause = p.punctuationPause;
+    if (typeof p.warmTint === 'boolean') preferences.warmTint = p.warmTint;
+  }
+
+  return { ok: true, books, bookmarks, preferences };
+}
+
+export function mergeLibraryBackup(currentBooks, currentBookmarks, imported) {
+  const mergedBooks = (Array.isArray(currentBooks) ? currentBooks : []).map(b => ({ ...b }));
+  const mergedBookmarks = (Array.isArray(currentBookmarks) ? currentBookmarks : []).map(bm => ({ ...bm }));
+  const impBooks = imported && Array.isArray(imported.books) ? imported.books : [];
+  const impBookmarks = imported && Array.isArray(imported.bookmarks) ? imported.bookmarks : [];
+
+  const byId = new Map(mergedBooks.map(b => [b.id, b]));
+  const usedTitles = new Set(mergedBooks.map(b => trLower(String(b.title || '').trim())));
+  const idRemap = new Map();
+
+  let addedBooks = 0;
+  let updatedBooks = 0;
+  let addedBookmarks = 0;
+
+  impBooks.forEach(imp => {
+    if (!imp || !imp.id) return;
+    const existingById = byId.get(imp.id);
+    if (existingById) {
+      const nextProgress = Math.max(existingById.progressIndex || 0, imp.progressIndex || 0);
+      const nextLastRead = Math.max(existingById.lastReadAt || 0, imp.lastReadAt || 0);
+      if (nextProgress !== (existingById.progressIndex || 0) || nextLastRead !== (existingById.lastReadAt || 0)) {
+        existingById.progressIndex = nextProgress;
+        existingById.lastReadAt = nextLastRead;
+        updatedBooks++;
+      }
+      return;
+    }
+
+    const normTitle = trLower(String(imp.title || '').trim());
+    const sameContentMatch = mergedBooks.find(
+      b => trLower(String(b.title || '').trim()) === normTitle && (b.totalWords || 0) === (imp.totalWords || 0)
+    );
+    if (sameContentMatch) {
+      idRemap.set(imp.id, sameContentMatch.id);
+      const nextProgress = Math.max(sameContentMatch.progressIndex || 0, imp.progressIndex || 0);
+      const nextLastRead = Math.max(sameContentMatch.lastReadAt || 0, imp.lastReadAt || 0);
+      if (nextProgress !== (sameContentMatch.progressIndex || 0) || nextLastRead !== (sameContentMatch.lastReadAt || 0)) {
+        sameContentMatch.progressIndex = nextProgress;
+        sameContentMatch.lastReadAt = nextLastRead;
+        updatedBooks++;
+      }
+      return;
+    }
+
+    let finalTitle = String(imp.title || 'Adsız metin').trim() || 'Adsız metin';
+    if (usedTitles.has(trLower(finalTitle))) {
+      let suffix = 1;
+      let candidate = `${finalTitle} (Yedek)`;
+      while (usedTitles.has(trLower(candidate))) {
+        suffix++;
+        candidate = `${finalTitle} (Yedek ${suffix})`;
+      }
+      finalTitle = candidate;
+    }
+    usedTitles.add(trLower(finalTitle));
+
+    const newBook = { ...imp, title: finalTitle, isEphemeral: false };
+    mergedBooks.push(newBook);
+    byId.set(newBook.id, newBook);
+    addedBooks++;
+  });
+
+  impBookmarks.forEach(rawBm => {
+    if (!rawBm || !rawBm.sentence) return;
+    const mappedBookId = idRemap.get(rawBm.bookId) || rawBm.bookId;
+    const impNote = typeof rawBm.note === 'string' ? rawBm.note.trim() : '';
+
+    const duplicate = mergedBookmarks.find(
+      bm => bm.id === rawBm.id || (bm.bookId === mappedBookId && bm.wordIndex === rawBm.wordIndex && bm.sentence === rawBm.sentence)
+    );
+    if (duplicate) {
+      if (!duplicate.note && impNote) {
+        duplicate.note = impNote;
+      }
+      return;
+    }
+
+    mergedBookmarks.push({
+      ...rawBm,
+      bookId: mappedBookId,
+      note: impNote
+    });
+    addedBookmarks++;
+  });
+
+  return {
+    books: mergedBooks,
+    bookmarks: mergedBookmarks,
+    addedBooks,
+    updatedBooks,
+    addedBookmarks
+  };
+}
+
 export function createBookStore() {
   let progressSaveTimer = null;
   let pendingBooksSnapshot = null;
@@ -507,6 +757,17 @@ export function createBookStore() {
       const storedEyeBreak = localStorage.getItem('odak_eye_break');
       if (storedEyeBreak !== null) prefs.eyeBreak = storedEyeBreak === 'true';
 
+      const storedPacerMode = localStorage.getItem('odak_pacer_mode');
+      if (storedPacerMode !== null) prefs.pacerMode = storedPacerMode === 'true';
+
+      const storedDailyGoal = localStorage.getItem('odak_daily_goal');
+      if (storedDailyGoal) {
+        const parsedGoal = parseInt(storedDailyGoal, 10);
+        if (Number.isFinite(parsedGoal) && parsedGoal >= 100) {
+          prefs.dailyWordGoal = parsedGoal;
+        }
+      }
+
       const storedDaily = localStorage.getItem('odak_stat_' + todayDateStr);
       if (storedDaily) prefs.todayWordsRead = parseInt(storedDaily, 10);
     } catch (e) {}
@@ -527,6 +788,8 @@ export function createBookStore() {
       localStorage.setItem('odak_ramp_up', String(state.rampUp));
       localStorage.setItem('odak_paused_context', String(state.pausedContext));
       localStorage.setItem('odak_eye_break', String(state.eyeBreak));
+      localStorage.setItem('odak_pacer_mode', String(Boolean(state.pacerMode)));
+      localStorage.setItem('odak_daily_goal', String(Math.max(100, Math.round(Number(state.dailyWordGoal) || 1000))));
     } catch (e) {}
   }
 

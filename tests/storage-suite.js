@@ -390,6 +390,30 @@ export async function runStorageTests() {
       check('private-book-is-not-in-database', JSON.stringify(await savedBooks()).includes('gizlimetin'), false);
       check('private-book-is-not-in-localstorage', storage.dump().includes('gizlimetin'), false);
     });
+
+    await test('v11-preferences', async () => {
+      const tab = await openTab();
+      tab.store.savePreferencesSnapshot({
+        wpm: 515,
+        theme: 'navy',
+        font: 'lexend',
+        fontSize: '46px',
+        orpColor: '#f59e0b',
+        smartPdfClean: true,
+        dynamicLength: true,
+        punctuationPause: true,
+        warmTint: false,
+        rampUp: true,
+        pausedContext: true,
+        eyeBreak: true,
+        pacerMode: true,
+        dailyWordGoal: 2000
+      });
+      const reloaded = tab.store.loadPreferences('2026-12-27');
+      check('pacer-mode-persists', reloaded.pacerMode, true);
+      check('daily-goal-persists', reloaded.dailyWordGoal, 2000);
+      check('wpm-persists', reloaded.wpm, 515);
+    });
   } finally {
     IDBObjectStore.prototype.put = realPut;
     restoreLocalStorage();

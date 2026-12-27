@@ -35,17 +35,34 @@ import {
   createActiveReadingTimer,
   computeCompletionStats,
   isReaderShortcutAllowed,
-  buildShareText
+  buildShareText,
+  computePacerNextWpm
 } from './core/rsvp-engine.js';
 
 import {
   INITIAL_SAMPLE_TEXTS,
   findLastReadBook,
   pickUntitledName,
+  filterLibraryBooks,
+  computeDailyGoalProgress,
+  serializeLibraryBackup,
+  parseLibraryBackup,
+  mergeLibraryBackup,
   createBookStore
 } from './storage/book-store.js';
 
 import { createVirtualFullTextRenderer } from './ui/fulltext-virtual.js';
+import { exportBookmarkCardPng } from './ui/quote-card.js';
+
+const THEME_META_COLORS = {
+  slate: '#121214',
+  navy: '#0b1324',
+  sage: '#151d18',
+  espresso: '#1a1412',
+  oled: '#000000',
+  sepia: '#f7f1e5',
+  light: '#f8fafc'
+};
 
 const THEME_RECOMMENDED_ORP = {
   slate: { color: '#f59e0b', name: 'Kehribar' },
@@ -100,6 +117,11 @@ const AppState = {
   rampUp: true,
   pausedContext: true,
   eyeBreak: true,
+  pacerMode: false,
+  pacerLastStepIndex: 0,
+  dailyWordGoal: 1000,
+  librarySearchQuery: '',
+  libraryFilterStatus: 'all',
   playBurstWordCount: 0,
   reticleVisible: true,
   WORDS_PER_PAGE: 250,
@@ -130,6 +152,11 @@ const elements = {
 
   libraryList: document.getElementById('library-list'),
   libraryEmpty: document.getElementById('library-empty'),
+  libraryFilterBar: document.getElementById('library-filter-bar'),
+  librarySearchInput: document.getElementById('library-search-input'),
+  btnClearLibrarySearch: document.getElementById('btn-clear-library-search'),
+  libraryNoMatch: document.getElementById('library-no-match'),
+  btnResetLibraryFilter: document.getElementById('btn-reset-library-filter'),
   btnQuickSample: document.getElementById('btn-quick-sample'),
   btnEmptyAdd: document.getElementById('btn-empty-add'),
 
@@ -139,6 +166,8 @@ const elements = {
   statsDailyWords: document.getElementById('stats-daily-words'),
   statsTimeSaved: document.getElementById('stats-time-saved'),
   statsSpeedBadge: document.getElementById('stats-speed-badge'),
+  statsGoalLabel: document.getElementById('stats-goal-label'),
+  statsGoalFill: document.getElementById('stats-goal-fill'),
   quickResumeCard: document.getElementById('quick-resume-card'),
   quickResumeLabel: document.getElementById('quick-resume-label'),
   quickResumeTitle: document.getElementById('quick-resume-title'),
@@ -173,9 +202,14 @@ const elements = {
   settingPunctuationPause: document.getElementById('setting-punctuation-pause'),
   settingWarmTint: document.getElementById('setting-warm-tint'),
   settingRampUp: document.getElementById('setting-ramp-up'),
+  settingPacerMode: document.getElementById('setting-pacer-mode'),
   settingPausedContext: document.getElementById('setting-paused-context'),
   settingEyeBreak: document.getElementById('setting-eye-break'),
   pausedContextSentence: document.getElementById('paused-context-sentence'),
+  btnInstallPwa: document.getElementById('btn-install-pwa'),
+  btnExportBackup: document.getElementById('btn-export-backup'),
+  btnImportBackup: document.getElementById('btn-import-backup'),
+  inputBackupFile: document.getElementById('input-backup-file'),
   btnClearData: document.getElementById('btn-clear-data'),
   resetConfirmBox: document.getElementById('reset-confirm-box'),
   btnConfirmDeleteYes: document.getElementById('btn-confirm-delete-yes'),
@@ -228,6 +262,7 @@ const elements = {
   btnPlayToggle: document.getElementById('btn-play-toggle'),
   iconPlay: document.getElementById('icon-play'),
   iconPause: document.getElementById('icon-pause'),
+  btnRewindSentence: document.getElementById('btn-rewind-sentence'),
   btnStepBack10: document.getElementById('btn-step-back-10'),
   btnStepBack1: document.getElementById('btn-step-back-1'),
   btnStepFwd1: document.getElementById('btn-step-fwd-1'),
@@ -273,6 +308,7 @@ const elements = {
   modalWpmValue: document.getElementById('modal-wpm-value')
 };
 
+let deferredInstallPrompt = null;
 let toastTimeout = null;
 function showToast(msg, icon = 'ℹ️', duration = 3000) {
   if (!elements.appToast) return;
@@ -301,6 +337,18 @@ function updateStatsBanner() {
   elements.statsDailyWords.textContent = AppState.todayWordsRead.toLocaleString('tr-TR');
   elements.statsSpeedBadge.textContent = AppState.wpm;
 
+  const goalStats = computeDailyGoalProgress(AppState.todayWordsRead, AppState.dailyWordGoal);
+  if (elements.statsGoalLabel) {
+    elements.statsGoalLabel.textContent = goalStats.reached
+      ? `${goalStats.wordsRead.toLocaleString('tr-TR')} / ${goalStats.goalWords.toLocaleString('tr-TR')} (%100 ✓)`
+      : `${goalStats.wordsRead.toLocaleString('tr-TR')} / ${goalStats.goalWords.toLocaleString('tr-TR')} (%${goalStats.percent})`;
+  }
+  if (elements.statsGoalFill) {
+    elements.statsGoalFill.style.width = `${goalStats.percent}%`;
+    elements.statsGoalFill.classList.toggle('bg-emerald-400', goalStats.reached);
+    elements.statsGoalFill.classList.toggle('bg-[var(--orp-color)]', !goalStats.reached);
+  }
+
   const words = AppState.todayWordsRead;
   if (words === 0) {
     elements.statsTimeSaved.textContent = `Bugün henüz okuma yapmadınız · Hedef: ${AppState.wpm} WPM`;
@@ -316,6 +364,23 @@ function updateStatsBanner() {
   } else {
     elements.statsTimeSaved.textContent = `Bugün ${words.toLocaleString('tr-TR')} kelime okudunuz (${multiplier}x tempo)`;
   }
+}
+
+function setDailyWordGoal(goalValue) {
+  const safeGoal = Math.max(100, Math.min(50000, Math.round(Number(goalValue) || 1000)));
+  AppState.dailyWordGoal = safeGoal;
+  document.querySelectorAll('.daily-goal-btn').forEach(btn => {
+    const btnGoal = parseInt(btn.dataset.goal, 10);
+    if (btnGoal === safeGoal) {
+      btn.classList.add('border-[var(--text-main)]', 'bg-[var(--text-main)]', 'text-[var(--bg-color)]', 'font-semibold');
+      btn.classList.remove('border-[var(--card-border)]', 'font-medium');
+    } else {
+      btn.classList.remove('border-[var(--text-main)]', 'bg-[var(--text-main)]', 'text-[var(--bg-color)]', 'font-semibold');
+      btn.classList.add('border-[var(--card-border)]', 'font-medium');
+    }
+  });
+  updateStatsBanner();
+  bookStore.savePreferencesSnapshot(AppState);
 }
 
 function updateOrpRecommendationUI() {
@@ -336,6 +401,10 @@ function updateOrpRecommendationUI() {
 function applyTheme(themeName) {
   AppState.theme = themeName;
   document.body.className = `theme-${themeName} min-h-screen flex flex-col items-center justify-start overflow-x-hidden antialiased`;
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeMeta && THEME_META_COLORS[themeName]) {
+    themeMeta.setAttribute('content', THEME_META_COLORS[themeName]);
+  }
 
   document.querySelectorAll('.theme-choice-btn').forEach(btn => {
     if (btn.dataset.theme === themeName) {
@@ -415,8 +484,11 @@ function applyWarmTint(enable) {
   bookStore.savePreferencesSnapshot(AppState);
 }
 
-function setWpm(newWpm) {
+function setWpm(newWpm, fromPacer = false) {
   AppState.wpm = Math.max(100, Math.min(1000, newWpm));
+  if (!fromPacer) {
+    AppState.pacerLastStepIndex = Math.floor(activeReadingTimer.getElapsedMs() / 60000);
+  }
   elements.settingsWpmSlider.value = AppState.wpm;
   elements.settingsWpmLabel.textContent = `${AppState.wpm} WPM`;
   elements.modalWpmSlider.value = AppState.wpm;
@@ -471,11 +543,27 @@ function renderLibrary() {
     elements.libraryEmpty.classList.remove('hidden');
     elements.libraryList.classList.add('hidden');
     elements.quickResumeCard.classList.add('hidden');
+    if (elements.libraryFilterBar) elements.libraryFilterBar.classList.add('hidden');
+    if (elements.libraryNoMatch) elements.libraryNoMatch.classList.add('hidden');
     return;
   }
 
   elements.libraryEmpty.classList.add('hidden');
-  elements.libraryList.classList.remove('hidden');
+  if (elements.libraryFilterBar) elements.libraryFilterBar.classList.remove('hidden');
+
+  document.querySelectorAll('.library-filter-btn').forEach(btn => {
+    const isActive = btn.dataset.filter === AppState.libraryFilterStatus;
+    if (isActive) {
+      btn.classList.add('bg-[var(--text-main)]', 'text-[var(--bg-color)]', 'border-[var(--text-main)]');
+      btn.classList.remove('bg-[var(--card-bg)]', 'text-[var(--text-muted)]', 'border-[var(--card-border)]');
+    } else {
+      btn.classList.remove('bg-[var(--text-main)]', 'text-[var(--bg-color)]', 'border-[var(--text-main)]');
+      btn.classList.add('bg-[var(--card-bg)]', 'text-[var(--text-muted)]', 'border-[var(--card-border)]');
+    }
+  });
+  if (elements.btnClearLibrarySearch) {
+    elements.btnClearLibrarySearch.classList.toggle('hidden', !AppState.librarySearchQuery);
+  }
 
   const lastActiveBook = findLastReadBook(AppState.books);
   if (lastActiveBook && lastActiveBook.totalWords > 0) {
@@ -494,7 +582,21 @@ function renderLibrary() {
     elements.quickResumeCard.classList.add('hidden');
   }
 
-  AppState.books.forEach(book => {
+  const filteredBooks = filterLibraryBooks(AppState.books, {
+    query: AppState.librarySearchQuery,
+    status: AppState.libraryFilterStatus
+  });
+
+  if (filteredBooks.length === 0) {
+    elements.libraryList.classList.add('hidden');
+    if (elements.libraryNoMatch) elements.libraryNoMatch.classList.remove('hidden');
+    return;
+  }
+
+  if (elements.libraryNoMatch) elements.libraryNoMatch.classList.add('hidden');
+  elements.libraryList.classList.remove('hidden');
+
+  filteredBooks.forEach(book => {
     const percent = book.totalWords > 0
       ? Math.min(100, Math.round((book.progressIndex / book.totalWords) * 100))
       : 0;
@@ -646,6 +748,7 @@ function renderBookmarks() {
   elements.bookmarksList.classList.remove('hidden');
 
   AppState.bookmarks.forEach(bm => {
+    const noteText = typeof bm.note === 'string' ? bm.note.trim() : '';
     const card = document.createElement('div');
     card.className = 'p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--card-border)] space-y-2.5';
     card.innerHTML = `
@@ -656,20 +759,63 @@ function renderBookmarks() {
       <p class="text-xs text-[var(--text-main)] font-serif-mode italic leading-relaxed">
         “${escapeHtml(bm.sentence)}”
       </p>
-      <div class="flex items-center justify-between pt-1">
-        <button class="btn-bm-jump px-3 py-1 rounded-lg bg-[var(--text-main)] text-[var(--bg-color)] text-[10px] font-semibold hover:opacity-90 transition">
+      ${noteText ? `<div class="bm-note-display pl-2.5 py-1 border-l-2 border-[var(--orp-color)] text-[11px] text-[var(--text-muted)] leading-snug whitespace-pre-wrap">${escapeHtml(noteText)}</div>` : ''}
+      <div class="bm-note-editor hidden space-y-1.5 pt-1">
+        <textarea rows="2" maxlength="400" class="bm-note-input w-full px-2.5 py-1.5 rounded-xl bg-[var(--bg-color)] border border-[var(--card-border)] focus:border-[var(--orp-color)] text-[11px] text-[var(--text-main)] focus:outline-none resize-none placeholder:text-neutral-500" placeholder="Bu alıntıyla ilgili kısa notunuz..."></textarea>
+        <div class="flex justify-end gap-1.5">
+          <button type="button" class="btn-bm-note-cancel px-2.5 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)]">İptal</button>
+          <button type="button" class="btn-bm-note-save px-2.5 py-1 rounded-lg bg-[var(--orp-color)] text-black text-[10px] font-semibold">Kaydet</button>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <button type="button" class="btn-bm-jump px-3 py-1 rounded-lg bg-[var(--text-main)] text-[var(--bg-color)] text-[10px] font-semibold hover:opacity-90 transition">
           Buradan Oku
         </button>
-        <div class="flex items-center gap-2">
-          <button class="btn-bm-copy px-2.5 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-main)] transition">
+        <div class="flex items-center gap-1.5">
+          <button type="button" class="btn-bm-note px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-main)] transition">
+            ${noteText ? 'Notu Düzenle' : 'Not Ekle'}
+          </button>
+          <button type="button" class="btn-bm-card px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)] hover:text-[var(--orp-color)] transition" title="Görsel Kart Olarak İndir (PNG)">
+            Kart
+          </button>
+          <button type="button" class="btn-bm-copy px-2 py-1 rounded-lg border border-[var(--card-border)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-main)] transition">
             Kopyala
           </button>
-          <button class="btn-bm-del p-1 text-neutral-500 hover:text-red-400 transition" title="Sil">
+          <button type="button" class="btn-bm-del p-1 text-neutral-500 hover:text-red-400 transition" title="Sil">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
           </button>
         </div>
       </div>
     `;
+
+    const noteEditor = card.querySelector('.bm-note-editor');
+    const noteInput = card.querySelector('.bm-note-input');
+    const noteSaveBtn = card.querySelector('.btn-bm-note-save');
+    const noteCancelBtn = card.querySelector('.btn-bm-note-cancel');
+
+    card.querySelector('.btn-bm-note').addEventListener('click', () => {
+      noteEditor.classList.toggle('hidden');
+      if (!noteEditor.classList.contains('hidden')) {
+        noteInput.value = bm.note || '';
+        noteInput.focus();
+      }
+    });
+
+    noteCancelBtn.addEventListener('click', () => {
+      noteEditor.classList.add('hidden');
+    });
+
+    noteSaveBtn.addEventListener('click', () => {
+      bm.note = (noteInput.value || '').trim();
+      void bookStore.persistBookmarksNow(AppState.bookmarks);
+      renderBookmarks();
+      showToast(bm.note ? 'Not kaydedildi' : 'Not temizlendi', '📝', 1800);
+    });
+
+    card.querySelector('.btn-bm-card').addEventListener('click', () => {
+      exportBookmarkCardPng(bm, { theme: AppState.theme, orpColor: AppState.orpColor });
+      showToast('Görsel alıntı kartı indirildi', '🖼️', 2200);
+    });
 
     card.querySelector('.btn-bm-jump').addEventListener('click', () => {
       const targetBook = AppState.books.find(b => b.id === bm.bookId);
@@ -681,7 +827,8 @@ function renderBookmarks() {
     });
 
     card.querySelector('.btn-bm-copy').addEventListener('click', () => {
-      const copyStr = `“${bm.sentence}” — ${bm.bookTitle} (Sayfa ${bm.page})`;
+      const baseCopy = `“${bm.sentence}” — ${bm.bookTitle} (Sayfa ${bm.page})`;
+      const copyStr = bm.note ? `${baseCopy}\nNot: ${bm.note}` : baseCopy;
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(copyStr);
       }
@@ -1014,6 +1161,7 @@ function openReader(book, targetWordIndex = null, autoStart = false, triggerCoun
   AppState.words = getBookWords(book);
   AppState.quoteFlags = computeQuoteFlags(AppState.words);
   AppState.sessionWordsCount = 0;
+  AppState.pacerLastStepIndex = 0;
   activeReadingTimer.reset();
 
   if (targetWordIndex !== null) {
@@ -1239,6 +1387,19 @@ function scheduleNextWord() {
     recordWordRead();
     AppState.playBurstWordCount = (AppState.playBurstWordCount || 0) + 1;
 
+    if (AppState.pacerMode) {
+      const pacerRes = computePacerNextWpm({
+        currentWpm: AppState.wpm,
+        activeElapsedMs: activeReadingTimer.getElapsedMs(),
+        lastStepIndex: AppState.pacerLastStepIndex
+      });
+      AppState.pacerLastStepIndex = pacerRes.nextStepIndex;
+      if (pacerRes.shouldBump) {
+        setWpm(pacerRes.nextWpm, true);
+        showToast(`Pacer: ${pacerRes.nextWpm} WPM`, '⚡', 1800);
+      }
+    }
+
     if (AppState.eyeBreak && AppState.sessionWordsCount > 0 && AppState.sessionWordsCount % 1500 === 0 && !isLastWordOfBook) {
       pauseReading('👁️ Göz Dinlendirme Molası · Devam için dokunun');
       return;
@@ -1304,6 +1465,74 @@ function stepWords(delta) {
   pauseReading();
   AppState.currentIndex = Math.max(0, Math.min(AppState.words.length - 1, AppState.currentIndex + delta));
   updateReaderDisplay();
+}
+
+function rewindToSentenceStart() {
+  if (!AppState.words || AppState.words.length === 0) return;
+  const chapters = (AppState.activeBook && AppState.activeBook.chapters) ? AppState.activeBook.chapters : [];
+  hideChapterHeadingOnStage();
+  pauseReading();
+
+  let targetIdx = findSentenceStartIndex(AppState.words, AppState.currentIndex, chapters);
+  if (targetIdx === AppState.currentIndex && AppState.currentIndex > 0) {
+    targetIdx = findSentenceStartIndex(AppState.words, AppState.currentIndex - 1, chapters);
+  }
+  AppState.currentIndex = Math.max(0, Math.min(AppState.words.length - 1, targetIdx));
+  updateReaderDisplay();
+  showToast('Cümle başına dönüldü', '↺', 1400);
+}
+
+function exportLibraryBackupFile() {
+  const payload = serializeLibraryBackup(AppState.books, AppState.bookmarks, AppState);
+  const jsonText = JSON.stringify(payload, null, 2);
+  const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `odak-yedek-${getLocalDateStr()}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  showToast('Kitaplık yedeği indirildi', '💾', 2400);
+}
+
+async function handleImportBackupFile(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = parseLibraryBackup(text);
+    if (!parsed.ok) {
+      showToast(parsed.error || 'Yedek okunamadı.', '⚠️', 3500);
+      return;
+    }
+
+    const merged = mergeLibraryBackup(AppState.books, AppState.bookmarks, parsed);
+    AppState.books = merged.books;
+    AppState.bookmarks = merged.bookmarks;
+    await Promise.all([
+      bookStore.persistBooksNow(AppState.books),
+      bookStore.persistBookmarksNow(AppState.bookmarks)
+    ]);
+
+    if (parsed.preferences && Number.isFinite(parsed.preferences.dailyWordGoal)) {
+      setDailyWordGoal(parsed.preferences.dailyWordGoal);
+    }
+
+    renderLibrary();
+    renderBookmarks();
+    showToast(
+      `Yedek yüklendi: +${merged.addedBooks} kitap, +${merged.addedBookmarks} alıntı`,
+      '✅',
+      3500
+    );
+  } catch (err) {
+    showToast('Yedek dosyası içe aktarılamadı.', '⚠️', 3500);
+  } finally {
+    if (elements.inputBackupFile) {
+      elements.inputBackupFile.value = '';
+    }
+  }
 }
 
 function openTocModal() {
@@ -1706,6 +1935,38 @@ function initEventListeners() {
   elements.tabSettings.addEventListener('click', () => switchTab('settings'));
 
   elements.btnEmptyAdd.addEventListener('click', () => switchTab('add'));
+
+  if (elements.librarySearchInput) {
+    elements.librarySearchInput.addEventListener('input', (e) => {
+      AppState.librarySearchQuery = e.target.value || '';
+      renderLibrary();
+    });
+  }
+  if (elements.btnClearLibrarySearch) {
+    elements.btnClearLibrarySearch.addEventListener('click', () => {
+      AppState.librarySearchQuery = '';
+      if (elements.librarySearchInput) {
+        elements.librarySearchInput.value = '';
+        elements.librarySearchInput.focus();
+      }
+      renderLibrary();
+    });
+  }
+  document.querySelectorAll('.library-filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      AppState.libraryFilterStatus = btn.dataset.filter || 'all';
+      renderLibrary();
+    });
+  });
+  if (elements.btnResetLibraryFilter) {
+    elements.btnResetLibraryFilter.addEventListener('click', () => {
+      AppState.librarySearchQuery = '';
+      AppState.libraryFilterStatus = 'all';
+      if (elements.librarySearchInput) elements.librarySearchInput.value = '';
+      renderLibrary();
+    });
+  }
+
   elements.btnQuickSample.addEventListener('click', () => {
     const sampleCopy = JSON.parse(JSON.stringify(INITIAL_SAMPLE_TEXTS[0]));
     if (AppState.books.some(b => b.id === sampleCopy.id)) {
@@ -1941,6 +2202,12 @@ function initEventListeners() {
   }
   elements.readerStage.addEventListener('click', togglePlay);
 
+  if (elements.btnRewindSentence) {
+    elements.btnRewindSentence.addEventListener('click', (e) => {
+      e.stopPropagation();
+      rewindToSentenceStart();
+    });
+  }
   elements.btnStepBack10.addEventListener('click', (e) => { e.stopPropagation(); stepWords(-10); });
   elements.btnStepBack1.addEventListener('click', (e) => { e.stopPropagation(); stepWords(-1); });
   elements.btnStepFwd1.addEventListener('click', (e) => { e.stopPropagation(); stepWords(1); });
@@ -1975,6 +2242,53 @@ function initEventListeners() {
     elements.settingRampUp.addEventListener('change', (e) => {
       AppState.rampUp = e.target.checked;
       bookStore.savePreferencesSnapshot(AppState);
+    });
+  }
+  if (elements.settingPacerMode) {
+    elements.settingPacerMode.addEventListener('change', (e) => {
+      AppState.pacerMode = e.target.checked;
+      AppState.pacerLastStepIndex = Math.floor(activeReadingTimer.getElapsedMs() / 60000);
+      bookStore.savePreferencesSnapshot(AppState);
+    });
+  }
+  document.querySelectorAll('.daily-goal-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      setDailyWordGoal(parseInt(btn.dataset.goal, 10));
+    });
+  });
+  if (elements.btnExportBackup) {
+    elements.btnExportBackup.addEventListener('click', exportLibraryBackupFile);
+  }
+  if (elements.btnImportBackup && elements.inputBackupFile) {
+    elements.btnImportBackup.addEventListener('click', () => elements.inputBackupFile.click());
+    elements.inputBackupFile.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      void handleImportBackupFile(file);
+    });
+  }
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (elements.btnInstallPwa) {
+      elements.btnInstallPwa.classList.remove('hidden');
+    }
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    if (elements.btnInstallPwa) {
+      elements.btnInstallPwa.classList.add('hidden');
+    }
+    showToast('Odak cihaza kuruldu!', '📲', 2600);
+  });
+  if (elements.btnInstallPwa) {
+    elements.btnInstallPwa.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      try {
+        await deferredInstallPrompt.userChoice;
+      } catch (e) {}
+      deferredInstallPrompt = null;
+      elements.btnInstallPwa.classList.add('hidden');
     });
   }
   if (elements.settingPausedContext) {
@@ -2062,6 +2376,7 @@ function initEventListeners() {
     elements.completionModal.classList.add('hidden');
     AppState.currentIndex = 0;
     AppState.sessionWordsCount = 0;
+    AppState.pacerLastStepIndex = 0;
     activeReadingTimer.reset();
     hideChapterHeadingOnStage();
     pauseReading();
@@ -2135,6 +2450,9 @@ function initEventListeners() {
     } else if (e.code === 'KeyB') {
       e.preventDefault();
       saveCurrentSentenceAsBookmark();
+    } else if (e.code === 'KeyR') {
+      e.preventDefault();
+      rewindToSentenceStart();
     } else if (e.code === 'KeyT') {
       e.preventDefault();
       if (!elements.tocModal.classList.contains('hidden')) {
@@ -2184,11 +2502,19 @@ async function initApp() {
   elements.settingDynamicLength.checked = AppState.dynamicLength;
   elements.settingPunctuationPause.checked = AppState.punctuationPause;
   if (elements.settingRampUp) elements.settingRampUp.checked = AppState.rampUp;
+  if (elements.settingPacerMode) elements.settingPacerMode.checked = Boolean(AppState.pacerMode);
   if (elements.settingPausedContext) elements.settingPausedContext.checked = AppState.pausedContext;
   if (elements.settingEyeBreak) elements.settingEyeBreak.checked = AppState.eyeBreak;
+  setDailyWordGoal(AppState.dailyWordGoal);
 
   initEventListeners();
   renderLibrary();
+  if (
+    'serviceWorker' in navigator &&
+    (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+  ) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
   if (loaded.loadFailed) {
     showToast('Kayıtlı kitaplık şu anda okunamıyor. Kayıtlarınız silinmedi, lütfen sayfayı yenileyin.', '⚠️', 10000);
   }

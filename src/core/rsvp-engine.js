@@ -334,3 +334,41 @@ export function buildShareText(bookTitle, wpm, elapsedSec, inviteUrl = 'https://
   const durationLabel = mins > 0 ? `${mins} dakikada` : `${secs} saniyede`;
   return `Odak uygulamasıyla "${safeTitle}" metnini ${wpm} WPM hızla ${durationLabel} bitirdim! Hızlı okumayı sen de dene: ${inviteUrl}`;
 }
+
+/**
+ * Gradual Pacer speed-training helper.
+ * Increases reading speed gently by `stepDelta` WPM after each full `stepIntervalMs`
+ * of active playback, capped at `maxWpm`.
+ */
+export function computePacerNextWpm({
+  currentWpm,
+  activeElapsedMs,
+  lastStepIndex = 0,
+  stepIntervalMs = 60000,
+  stepDelta = 15,
+  maxWpm = 1000
+}) {
+  const safeWpm = Math.max(100, Math.round(Number(currentWpm) || 450));
+  const safeElapsed = Math.max(0, Number(activeElapsedMs) || 0);
+  const safeLastStep = Math.max(0, Math.floor(Number(lastStepIndex) || 0));
+  const safeInterval = Math.max(1000, Number(stepIntervalMs) || 60000);
+  const safeDelta = Math.max(1, Math.round(Number(stepDelta) || 15));
+  const safeMax = Math.max(100, Math.round(Number(maxWpm) || 1000));
+
+  const targetStepIndex = Math.floor(safeElapsed / safeInterval);
+  if (targetStepIndex <= safeLastStep) {
+    return {
+      shouldBump: false,
+      nextWpm: safeWpm,
+      nextStepIndex: safeLastStep
+    };
+  }
+
+  const stepsGained = targetStepIndex - safeLastStep;
+  const nextWpm = Math.min(safeMax, safeWpm + stepsGained * safeDelta);
+  return {
+    shouldBump: nextWpm > safeWpm,
+    nextWpm,
+    nextStepIndex: targetStepIndex
+  };
+}
