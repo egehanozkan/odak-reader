@@ -5,7 +5,7 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 $indexPath = Join-Path $root 'index.html'
 $cssPath   = Join-Path $root 'styles.css'
-$outPath   = Join-Path $root 'Reader_1.0.html'
+$outPath   = Join-Path $root 'Reader_1.1.html'
 
 $moduleOrder = @(
   'src\core\turkish-text.js',

@@ -37,7 +37,8 @@ Reader/
 ├── sw.js                       # Çevrimdışı Service Worker önbellekleme katmanı
 ├── icon.svg                    # Vektörel uygulama ikonu
 ├── icons/                      # PWA PNG ikonları (192x192, 512x512)
-├── Reader_1.0.html             # Tek dosya halinde derlenmiş taşınabilir sürüm
+├── Reader_1.0.html             # Korunan v1.0 tek dosya sürümü
+├── Reader_1.1.html             # Güncel v1.1 tek dosya sürümü
 ├── src/
 │   ├── app.js                  # Uygulama akışı, olay yönetimi ve okuma döngüsü
 │   ├── core/
@@ -64,7 +65,7 @@ Reader/
 ## Nasıl Çalıştırılır?
 
 ### 1. En Kolay Yol (Tek Dosya)
-Doğrudan [Reader_1.0.html](Reader_1.0.html) dosyasını tarayıcıda açarak hiçbir kurulum yapmadan kullanabilirsiniz.
+Doğrudan [Reader_1.1.html](Reader_1.1.html) dosyasını tarayıcıda açarak hiçbir kurulum yapmadan kullanabilirsiniz (eski v1.0 sürümü [Reader_1.0.html](Reader_1.0.html) olarak korunur).
 
 ### 2. Geliştirme & Test Ortamı
 ES modülleri (`src/*.js`) nedeniyle geliştirme sürümünü yerel bir HTTP sunucusu üzerinden açmanız gerekir:
